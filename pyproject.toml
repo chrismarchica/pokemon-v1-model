@@ -1,0 +1,40 @@
+[project]
+name = "pokemon-ml"
+version = "0.1.0"
+description = "Pokemon Showdown battle outcome prediction and RL agent"
+authors = [
+    { name = "Christopher Marchica", email = "chrism36@bu.edu" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "huggingface-hub>=2.7.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
+]
+
+# Pick exactly one torch build:
+#   uv sync --extra cu132   # NVIDIA GPU box (RTX 2060, needs driver >= 580)
+#   uv sync --extra cpu     # laptop / WSL without a GPU
+[project.optional-dependencies]
+cpu = ["torch>=2.15.0"]
+cu132 = ["torch>=2.15.0"]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu132" }]]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cu132" },
+]
