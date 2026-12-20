@@ -52,8 +52,7 @@ def main() -> None:
     dev = torch.device("cuda")
     p = torch.cuda.get_device_properties(dev)
     arch = f"sm_{p.major}{p.minor}"
-    print(f"GPU: {p.name}  {arch}  {p.total_memory / 2**30:.1f} GiB  driver CUDA "
-          f"{torch._C._cuda_getDriverVersion() // 1000}.{torch._C._cuda_getDriverVersion() % 1000 // 10}")
+    print(f"GPU: {p.name}  {arch}  {p.total_memory / 2**30:.1f} GiB")
     archs = torch.cuda.get_arch_list()
     print(f"kernels in this build: {' '.join(archs)}")
     if arch not in archs and not any(a.startswith("compute_") and int(a[8:]) <= p.major * 10 + p.minor
