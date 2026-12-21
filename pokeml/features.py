@@ -10,10 +10,12 @@ Layout of one snapshot (side 0 = p1, side 1 = p2):
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 
 import numpy as np
 
-from .parse import BOOSTS, MAX_MOVES, NONE, SIDE_COND_MAX, SIDE_CONDS, STATUSES, TERRAINS, UNK, WEATHERS, ParsedBattle
+from .parse import (BOOSTS, MAX_MOVES, NONE, SIDE_COND_MAX, SIDE_CONDS, STATUSES, TERRAINS, UNK, WEATHERS,
+                    ParsedBattle, Snapshot)
 
 PAD = "<pad>"
 SPECIAL = [PAD, UNK, NONE]  # ids 0, 1, 2 in every vocab
@@ -47,6 +49,44 @@ class Vocab:
         return len(self.itos)
 
 
+def fill_snapshot(s: Snapshot, lookup: Callable[[str, str], int], ints: np.ndarray, mon_f: np.ndarray,
+                  side_f: np.ndarray, field_f: np.ndarray) -> None:
+    """Write one snapshot into zeroed arrays shaped [2,6,N_INT], [2,6,N_MONF], [2,N_SIDEF], [N_FIELDF].
+
+    lookup(category, token) -> id. The dataset builder grows a Vocab with it; live play
+    looks tokens up in a fixed vocab.
+    """
+    for si in range(2):
+        for mi, m in enumerate(s.sides[si]):
+            row = ints[si, mi]
+            row[0] = lookup("species", m["species"])
+            row[1] = lookup("item", m["item"])
+            row[2] = lookup("ability", m["ability"])
+            row[3] = lookup("type", m["tera"] or NONE)
+            for k, mv in enumerate(m["moves"]):
+                row[4 + k] = lookup("move", mv)
+            f = mon_f[si, mi]
+            f[0] = m["hp"]
+            f[1] = m["fainted"]
+            f[2] = m["active"]
+            f[3] = m["revealed"]
+            f[4] = m["tera"] is not None
+            if m["status"] in STATUSES:
+                f[5 + STATUSES.index(m["status"])] = 1
+            for stat, v in m["boosts"].items():
+                if stat in BOOSTS:
+                    f[5 + len(STATUSES) + BOOSTS.index(stat)] = v / 6
+        for c, v in s.side_conds[si].items():
+            side_f[si, SIDE_CONDS.index(c)] = v / SIDE_COND_MAX.get(c, 1)
+        side_f[si, -1] = s.tera_used[si]
+    if s.weather in WEATHERS:
+        field_f[WEATHERS.index(s.weather)] = 1
+    if s.terrain in TERRAINS:
+        field_f[len(WEATHERS) + TERRAINS.index(s.terrain)] = 1
+    field_f[-2] = s.trick_room
+    field_f[-1] = min(s.turn, 100) / 50
+
+
 def featurize_battle(b: ParsedBattle, vocabs: dict[str, Vocab]) -> dict[str, np.ndarray]:
     T = len(b.snapshots)
     ints = np.zeros((T, 2, 6, N_INT), np.int32)
@@ -55,37 +95,12 @@ def featurize_battle(b: ParsedBattle, vocabs: dict[str, Vocab]) -> dict[str, np.
     field_f = np.zeros((T, N_FIELDF), np.float32)
     turn = np.zeros(T, np.int16)
 
+    def lookup(category: str, token: str) -> int:
+        return vocabs[category].add(token)
+
     for t, s in enumerate(b.snapshots):
         turn[t] = s.turn
-        for si in range(2):
-            for mi, m in enumerate(s.sides[si]):
-                row = ints[t, si, mi]
-                row[0] = vocabs["species"].add(m["species"])
-                row[1] = vocabs["item"].add(m["item"])
-                row[2] = vocabs["ability"].add(m["ability"])
-                row[3] = vocabs["type"].add(m["tera"] or NONE)
-                for k, mv in enumerate(m["moves"]):
-                    row[4 + k] = vocabs["move"].add(mv)
-                f = mon_f[t, si, mi]
-                f[0] = m["hp"]
-                f[1] = m["fainted"]
-                f[2] = m["active"]
-                f[3] = m["revealed"]
-                f[4] = m["tera"] is not None
-                if m["status"] in STATUSES:
-                    f[5 + STATUSES.index(m["status"])] = 1
-                for stat, v in m["boosts"].items():
-                    if stat in BOOSTS:
-                        f[5 + len(STATUSES) + BOOSTS.index(stat)] = v / 6
-            for c, v in s.side_conds[si].items():
-                side_f[t, si, SIDE_CONDS.index(c)] = v / SIDE_COND_MAX.get(c, 1)
-            side_f[t, si, -1] = s.tera_used[si]
-        if s.weather in WEATHERS:
-            field_f[t, WEATHERS.index(s.weather)] = 1
-        if s.terrain in TERRAINS:
-            field_f[t, len(WEATHERS) + TERRAINS.index(s.terrain)] = 1
-        field_f[t, -2] = s.trick_room
-        field_f[t, -1] = min(s.turn, 100) / 50
+        fill_snapshot(s, lookup, ints[t], mon_f[t], side_f[t], field_f[t])
 
     return {
         "ints": ints,

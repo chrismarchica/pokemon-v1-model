@@ -220,3 +220,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# pokeml: downloaded data, built shards, team pools and model checkpoints
+/data/
+/checkpoints/
+!/tests/data/*.log

@@ -10,6 +10,7 @@ dependencies = [
     "huggingface-hub>=2.7.0",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
+    "poke-env>=0.17.0",
     "pyarrow>=26.0.1",
 ]
 
@@ -38,3 +39,12 @@ torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu132", extra = "cu132" },
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -12,6 +12,10 @@ pokeml/dataset.py        unify vocabs, shuffle, stream batches to the GPU
 pokeml/model.py          WinPredictor
 pokeml/train.py          training loop (CUDA + fp16 AMP, resumable)
 pokeml/check_gpu.py      GPU sanity check, no data needed
+pokeml/teams.py          legal Gen 9 OU team pools for live battles (data/teams/)
+pokeml/live.py           live-battle features from a Showdown server, same code path as parse.py
+pokeml/check_live.py     random-bot games that check live features against offline parsing
+scripts/validate_teams.js  bulk team validation with the local Showdown server
 ```
 
 ## GPU box setup (Ubuntu + RTX 2060)
@@ -58,3 +62,29 @@ uv run python -m pokeml.train --batch-size 2048 --lr 2e-3 --epochs 2 --resume ch
 Host RAM is about (`--shards-in-memory` + 1) GB (default 2 shards, so about 3 GB). GPU memory is tiny for this model;
 `check_gpu --batch-size N` shows peak use. If the GPU sits idle waiting on data, raise `--batch-size`.
 Checkpoints: `model.pt` is the best val logloss and `last.pt` is the full state for `--resume`.
+
+## Live battles (local Showdown server)
+
+Needs Node.js. The server lives outside the repo, in `~/pokemon-showdown` (or set `SHOWDOWN_DIR`).
+
+```bash
+git clone --depth 1 https://github.com/smogon/pokemon-showdown.git ~/pokemon-showdown
+cd ~/pokemon-showdown && npm install && cp config/config-example.js config/config.js
+node pokemon-showdown start --no-security 8000     # keep running, e.g. in its own tmux window
+```
+
+Then, from the repo:
+
+```bash
+uv run python -m pokeml.teams                       # download + validate teams -> data/teams/{train,test}.jsonl
+uv run python -m pokeml.check_live --games 250      # random bots; prints OK or the failed checks
+```
+
+Teams come from `jakegrigsby/metamon-teams`: the expert sample teams are all held out for testing, as is 1 in 20
+of the high-ladder teams. Run several `check_live` processes at once with different `--name` values to use more cores.
+
+## Tests
+
+```bash
+uv run pytest            # no server needed
+```
