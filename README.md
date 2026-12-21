@@ -14,7 +14,12 @@ pokeml/train.py          training loop (CUDA + fp16 AMP, resumable)
 pokeml/check_gpu.py      GPU sanity check, no data needed
 pokeml/teams.py          legal Gen 9 OU team pools for live battles (data/teams/)
 pokeml/live.py           live-battle features from a Showdown server, same code path as parse.py
-pokeml/check_live.py     random-bot games that check live features against offline parsing
+pokeml/check_live.py     random-bot games that check live features and action labels against offline parsing
+pokeml/policy.py         PolicyNet: WinPredictor + action heads (4 moves, 4 Tera moves, 6 switches)
+pokeml/policy_data.py    decision batches: the actor's side filled in from hindsight
+pokeml/train_policy.py   imitation learning on human choices, starting from the win model
+pokeml/bot.py            PolicyPlayer: plays live with a trained policy
+pokeml/evaluate.py       policy vs poke-env's random / max-power / heuristic bots
 scripts/validate_teams.js  bulk team validation with the local Showdown server
 ```
 
@@ -88,3 +93,19 @@ of the high-ladder teams. Run several `check_live` processes at once with differ
 ```bash
 uv run pytest            # no server needed
 ```
+
+## Imitation learning (step 2)
+
+Shards now also record each player's choices (`dec_*.npy`) and what each side revealed about its own team
+(`hind.npy`). Shards built before this are rebuilt in place by `build_dataset` (the old files are replaced once the
+new shard is complete). A shard is now about 1.3 GB (about 45 GB for all 35), since mid-turn switches get their own
+snapshot; the win model trains on those too.
+
+```bash
+uv run python -m pokeml.build_dataset --shards 0-34 --workers 3
+uv run python -m pokeml.train_policy --init checkpoints/winpred --batch-size 2048 --lr 1e-3 --shards-in-memory 3
+uv run python -m pokeml.evaluate --policy checkpoints/policy --games 200     # needs the Showdown server
+```
+
+`train_policy` prints `acc` (how often its top action is the human's), `random_acc` (a random legal action, for
+scale), accuracy for moves, Tera moves, voluntary switches and forced switches, and the value head's logloss.

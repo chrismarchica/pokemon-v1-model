@@ -29,7 +29,8 @@ VAL_EVERY = 50  # 1 in 50 battles goes to validation
 
 
 def shard_dirs(shards: list[int] | None = None) -> list[Path]:
-    dirs = sorted(d for d in PROCESSED.glob("shard_*") if (d / "vocab.json").exists())
+    dirs = sorted(d for d in PROCESSED.glob("shard_*")
+                  if d.name[6:].isdigit() and (d / "vocab.json").exists())
     if shards is not None:
         dirs = [d for d in dirs if int(d.name[6:]) in shards]
     return dirs

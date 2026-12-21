@@ -34,7 +34,7 @@ def test_fixtures_exist():
 
 def test_incremental_feed_matches_offline_parse(log_lines):
     """Feeding lines one by one gives, at each turn, the snapshot parse_log records."""
-    offline = {s.turn: s for s in parse_log("\n".join(log_lines)).snapshots}
+    offline = {s.turn: s for s in parse_log("\n".join(log_lines)).snapshots if s.kind == 0}
     lb = LiveBattle()
     seen = 0
     for line in log_lines:

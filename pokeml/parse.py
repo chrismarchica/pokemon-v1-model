@@ -4,6 +4,16 @@ A snapshot is taken at every ``|turn|N`` line: the moment both players are
 about to choose an action. It holds only public (spectator-visible) info:
 species seen at team preview, HP, status, boosts, and whatever moves, items,
 abilities and tera types have been revealed so far.
+
+Each player's choices are recorded as Decisions:
+  * turn decisions: the first move or switch a side makes after ``|turn|N``
+    (kind 0, using that turn's snapshot). Unknown when the side couldn't act
+    (``|cant|``, fainted first) or the move was called by another (``[from]``).
+  * switch decisions: a switch in the middle or at the end of a turn, after a
+    faint, U-turn, Eject Button and so on. These get their own snapshot
+    (kind 1) taken just before the switch line.
+ParsedBattle.hindsight holds what each side revealed about its own team over
+the whole battle, which stands in for the player's private knowledge.
 """
 
 from __future__ import annotations
@@ -43,6 +53,7 @@ class Mon:
     tera: str | None = None
     moves: list[str] = field(default_factory=list)
     boosts: dict[str, int] = field(default_factory=dict)
+    first_item: str = UNK  # first item ever revealed (survives Knock Off), for hindsight
 
 
 @dataclass
@@ -63,16 +74,33 @@ class Snapshot:
     weather: str | None
     terrain: str | None
     trick_room: bool
+    kind: int = 0  # 0 = start of turn, 1 = mid-turn switch decision
+
+
+@dataclass
+class Decision:
+    snap: int           # index into ParsedBattle.snapshots
+    side: int           # 0 = p1, 1 = p2
+    move: str | None    # move id, or None for a switch
+    tera: bool = False  # terastallized with this move
+    switch: int | None = None  # team-preview slot switched to
 
 
 @dataclass
 class ParsedBattle:
     snapshots: list[Snapshot]
     winner: int  # 0 = p1, 1 = p2
+    decisions: list[Decision] = field(default_factory=list)
+    hindsight: tuple[list[dict], list[dict]] = ([], [])  # per side, 6 x {item, ability, moves}
 
 
 class ParseError(Exception):
     pass
+
+
+def tags_from(tags: list[str]) -> bool:
+    """True if a line was caused by something else ('[from] ...'), not chosen."""
+    return any(t.startswith("[from]") for t in tags)
 
 
 def _species_from_details(details: str) -> str:
@@ -94,6 +122,12 @@ def _match_slot(side: Side, species: str) -> int:
         if to_id(m.species.split("-")[0]) == base:
             return i
     raise ParseError(f"species {species!r} not in team {[m.species for m in side.mons]}")
+
+
+def _set_item(mon: Mon, item: str) -> None:
+    mon.item = item
+    if mon.first_item == UNK:
+        mon.first_item = item
 
 
 def _parse_hp(hp_status: str) -> tuple[float, str | None, bool]:
@@ -119,6 +153,12 @@ class BattleState:
         self.trick_room = False
         self.snapshots: list[Snapshot] = []
         self.winner: int | None = None
+        self.decisions: list[Decision] = []
+        self.pending: list[int | None] = [None, None]  # turn snapshot awaiting each side's choice
+        self.tera_now = [False, False]                 # side terastallized this turn
+        self.moved = False                             # any move used yet this turn
+        self.encored = [False, False]                  # Encore replaces the chosen move
+        self.last_switch: list[int | None] = [None, None]  # decision index of each side's latest switch
 
     # --- lookups ---------------------------------------------------------
     def _side_idx(self, ident: str) -> int:
@@ -150,6 +190,7 @@ class BattleState:
         slot = _match_slot(side, species)
         if side.active is not None:
             side.mons[side.active].boosts = {}
+        self.encored[self._side_idx(ident)] = False  # volatiles end on switching out
         side.active = slot
         side.nick[nick] = slot
         mon = side.mons[slot]
@@ -168,7 +209,7 @@ class BattleState:
             return
         _, mon, _ = owner
         if src.startswith("item:"):
-            mon.item = to_id(src[5:])
+            _set_item(mon, to_id(src[5:]))
         elif src.startswith("ability:"):
             mon.ability = to_id(src[8:])
 
@@ -187,12 +228,32 @@ class BattleState:
             self.sides = tuple(Side([Mon(s) for s in p]) for p in self.preview)
         elif self.sides is None:
             return
-        elif cmd in ("switch", "drag"):
+        elif cmd == "switch":
+            si = self._side_idx(args[0])
+            side = self.sides[si]
+            slot = _match_slot(side, _species_from_details(args[1]))
+            if self.pending[si] is not None and not self.moved:  # chosen at the start of the turn
+                self.decisions.append(Decision(self.pending[si], si, None, switch=slot))
+                self.last_switch[si] = len(self.decisions) - 1
+                self.pending[si] = None
+            elif self.snapshots:  # mid/end-of-turn switch: snapshot the state it was chosen in
+                self.pending[si] = None  # switched out (Eject Button...) before its own action
+                self.snapshots.append(self._snapshot(self.snapshots[-1].turn, kind=1))
+                self.decisions.append(Decision(len(self.snapshots) - 1, si, None, switch=slot))
+                self.last_switch[si] = len(self.decisions) - 1
+            else:
+                self.last_switch[si] = None
+            self._switch(args[0], args[1], args[2])
+        elif cmd == "drag":  # forced out by Roar, Dragon Tail...: not a choice
+            self.last_switch[self._side_idx(args[0])] = None
             self._switch(args[0], args[1], args[2])
         elif cmd == "replace":  # Illusion broken: the active mon is really someone else
             side = self.sides[self._side_idx(args[0])]
             old = side.mons[side.active]
             slot = _match_slot(side, _species_from_details(args[1]))
+            si = self._side_idx(args[0])
+            if self.last_switch[si] is not None:  # the switch that brought it in really chose this slot
+                self.decisions[self.last_switch[si]].switch = slot
             new = side.mons[slot]
             new.hp, new.status, new.revealed, new.boosts = old.hp, old.status, True, old.boosts
             old.boosts = {}
@@ -200,6 +261,14 @@ class BattleState:
             side.nick[args[0].partition(": ")[2]] = slot
         elif cmd == "turn":
             self.snapshots.append(self._snapshot(int(args[0])))
+            self.pending = [len(self.snapshots) - 1] * 2
+            self.tera_now = [False, False]
+            self.moved = False
+        elif cmd == "upkeep":  # end of turn: anything still pending is unknown
+            self.pending = [None, None]
+        elif cmd == "cant":
+            if args and args[0][:2] in ("p1", "p2"):
+                self.pending[self._side_idx(args[0])] = None
         elif cmd == "win":
             if args[0] not in self.players:
                 raise ParseError(f"unknown winner {args[0]!r}")
@@ -207,6 +276,13 @@ class BattleState:
         elif cmd == "tie":
             raise ParseError("tie")
         elif cmd == "move":
+            si = self._side_idx(args[0])
+            if self.pending[si] is not None:
+                mv = to_id(args[1]) if len(args) > 1 else ""
+                if not tags_from(tags) and not self.encored[si] and mv not in ("struggle", "recharge", ""):
+                    self.decisions.append(Decision(self.pending[si], si, mv, tera=self.tera_now[si]))
+                self.pending[si] = None
+            self.moved = True
             r = self._mon(args[0])
             # Moves called by other moves (Sleep Talk, Copycat...) carry [from]
             if r and not tags and len(args) > 1:
@@ -223,6 +299,8 @@ class BattleState:
                 mon.fainted = mon.fainted or fnt
             self._reveal_from_tags(args[0], tags)
         elif cmd == "faint":
+            if args and args[0][:2] in ("p1", "p2"):
+                self.pending[self._side_idx(args[0])] = None  # fainted before choosing to act
             r = self._mon(args[0])
             if r:
                 r[1].fainted, r[1].hp = True, 0.0
@@ -267,10 +345,12 @@ class BattleState:
         elif cmd == "-item":
             r = self._mon(args[0])
             if r:
-                r[1].item = to_id(args[1])
+                _set_item(r[1], to_id(args[1]))
         elif cmd == "-enditem":
             r = self._mon(args[0])
             if r:
+                if r[1].first_item == UNK and len(args) > 1:  # e.g. a consumed berry
+                    r[1].first_item = to_id(args[1])
                 r[1].item = NONE
         elif cmd == "-ability":
             r = self._mon(args[0])
@@ -282,13 +362,14 @@ class BattleState:
                 if args[1].startswith("ability:"):
                     r[1].ability = to_id(args[1][8:])
                 elif args[1].startswith("item:"):
-                    r[1].item = to_id(args[1][5:])
+                    _set_item(r[1], to_id(args[1][5:]))
             self._reveal_from_tags(args[0], tags)
         elif cmd == "-terastallize":
             r = self._mon(args[0])
             if r:
                 r[1].tera = to_id(args[1])
                 r[0].tera_used = True
+                self.tera_now[self._side_idx(args[0])] = True
         elif cmd == "-weather":
             w = to_id(args[0])
             w = WEATHER_ALIASES.get(w, w)
@@ -313,10 +394,13 @@ class BattleState:
             a, b = self.sides
             a.conds, b.conds = b.conds, a.conds
         elif cmd in ("-supereffective", "-resisted", "-immune", "-fail", "-start", "-end", "-crit"):
+            if cmd in ("-start", "-end") and len(args) > 1 and args[0][:2] in ("p1", "p2") \
+                    and to_id(args[1].replace("move:", "")) == "encore":
+                self.encored[self._side_idx(args[0])] = cmd == "-start"
             if args:
                 self._reveal_from_tags(args[0], tags)
 
-    def _snapshot(self, turn: int) -> Snapshot:
+    def _snapshot(self, turn: int, kind: int = 0) -> Snapshot:
         def mon_dict(m: Mon, active: bool) -> dict:
             return {
                 "species": to_id(m.species),
@@ -340,7 +424,13 @@ class BattleState:
             weather=self.weather,
             terrain=self.terrain,
             trick_room=self.trick_room,
+            kind=kind,
         )
+
+    def hindsight(self) -> tuple[list[dict], list[dict]]:
+        """Per side, what it revealed about each of its own Pokémon by the end of the battle."""
+        return tuple([{"item": m.first_item, "ability": m.ability, "moves": list(m.moves)} for m in s.mons]
+                     for s in self.sides)
 
 
 def parse_log(log: str) -> ParsedBattle:
@@ -357,4 +447,4 @@ def parse_log(log: str) -> ParsedBattle:
         raise ParseError("no winner")
     if not st.snapshots:
         raise ParseError("no turns")
-    return ParsedBattle(st.snapshots, st.winner)
+    return ParsedBattle(st.snapshots, st.winner, st.decisions, st.hindsight())
