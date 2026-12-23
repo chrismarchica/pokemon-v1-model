@@ -2,6 +2,7 @@
 
     uv run python -m pokeml.evaluate --policy checkpoints/policy --games 200
     uv run python -m pokeml.evaluate --policy checkpoints/policy --opponents random maxpower heuristic
+    uv run python -m pokeml.evaluate --opponents heuristic --games 3 --concurrency 1 --delay 2   # to watch
 
 Both sides draw from the held-out test teams. Prints each win rate with a 95%
 interval. Step 2 targets: at least 95% against random, above 50% against maxpower.
@@ -35,7 +36,7 @@ def interval(wins: int, n: int) -> tuple[float, float]:
 
 async def run(args) -> None:
     common = dict(battle_format="gen9ou", max_concurrent_battles=args.concurrency)
-    bot = PolicyPlayer.from_checkpoint(args.policy, device=args.device, temperature=args.temperature,
+    bot = PolicyPlayer.from_checkpoint(args.policy, device=args.device, temperature=args.temperature, delay=args.delay,
                                        account_configuration=AccountConfiguration(f"policy{args.name}", None),
                                        team=TeamPool(args.teams, seed=0), **common)
     for name in args.opponents:
@@ -57,6 +58,8 @@ def main() -> None:
     ap.add_argument("--games", type=int, default=200)
     ap.add_argument("--teams", default="test", choices=["train", "test"])
     ap.add_argument("--temperature", type=float, default=0.0, help="0 = always the top action")
+    ap.add_argument("--delay", type=float, default=0.0,
+                    help="seconds the policy waits before each move, to watch games in the browser (try 2)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--name", default="e1", help="suffix for usernames; unique per process")

@@ -10,6 +10,8 @@ masks the logits with what the server allows, then plays the best action
 
 from __future__ import annotations
 
+import asyncio
+
 import copy
 from pathlib import Path
 
@@ -60,9 +62,10 @@ def with_private(snap: Snapshot, me: int, slots: list[Pokemon | None]) -> tuple[
 
 class PolicyPlayer(LivePlayer):
     def __init__(self, *args, model: PolicyNet, vocab: dict, device: str = "cpu", temperature: float = 0.0,
-                 **kwargs) -> None:
+                 delay: float = 0.0, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.model, self.vocab, self.device, self.temperature = model, vocab, torch.device(device), temperature
+        self.delay = delay  # seconds to wait before sending each choice, so people can watch
         self.fallbacks = 0  # decisions made without the model (parse failure, nothing legal in the mask)
 
     @classmethod
@@ -83,6 +86,14 @@ class PolicyPlayer(LivePlayer):
         return mask
 
     def choose_move(self, battle: AbstractBattle):
+        order = self.decide(battle)
+        return self._after_delay(order) if self.delay > 0 else order
+
+    async def _after_delay(self, order):
+        await asyncio.sleep(self.delay)
+        return order
+
+    def decide(self, battle: AbstractBattle):
         try:
             snap = self.snapshot(battle)
         except ParseError:
