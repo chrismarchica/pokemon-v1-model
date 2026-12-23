@@ -11,8 +11,8 @@ masks the logits with what the server allows, then plays the best action
 from __future__ import annotations
 
 import asyncio
-
 import copy
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +67,7 @@ class PolicyPlayer(LivePlayer):
         self.model, self.vocab, self.device, self.temperature = model, vocab, torch.device(device), temperature
         self.delay = delay  # seconds to wait before sending each choice, so people can watch
         self.fallbacks = 0  # decisions made without the model (parse failure, nothing legal in the mask)
+        self.fallback_reasons: Counter[str] = Counter()
 
     @classmethod
     def from_checkpoint(cls, ckpt_dir: str | Path, device: str = "cpu", **kwargs) -> "PolicyPlayer":
@@ -93,12 +94,13 @@ class PolicyPlayer(LivePlayer):
         await asyncio.sleep(self.delay)
         return order
 
-    def decide(self, battle: AbstractBattle):
+    def observe(self, battle: AbstractBattle) -> tuple[dict[str, np.ndarray], tuple] | None:
+        """Model inputs (numpy, batch axis 1, exact legal mask) and a plan for order(); None if unusable."""
         try:
             snap = self.snapshot(battle)
-        except ParseError:
-            self.fallbacks += 1
-            return self.choose_random_move(battle)
+        except ParseError as e:
+            self.fallback_reasons[f"parse error: {e}"[:80]] += 1
+            return None
         me = self.me(battle)
         side = self.live[battle.battle_tag].state.sides[me]
         slots = own_slots(battle, side)
@@ -106,21 +108,33 @@ class PolicyPlayer(LivePlayer):
         active = next((i for i, m in enumerate(snap.sides[me]) if m["active"]), None)
         mask = self.legal(battle, move_ids[active] if active is not None else [], slots)
         if not mask.any():  # e.g. only Struggle or a recharge turn is available
-            self.fallbacks += 1
-            return self.choose_random_move(battle)
-        x = {k: torch.from_numpy(v).to(self.device) for k, v in encode(snap, self.vocab, me).items()}
+            self.fallback_reasons["no legal action: " + ",".join(sorted(m.id for m in battle.available_moves))] += 1
+            return None
+        x = encode(snap, self.vocab, me)
         forced = any(battle.force_switch) if isinstance(battle.force_switch, list) else bool(battle.force_switch)
-        x["kind"] = torch.tensor([1 if forced else 0], device=self.device)
-        x["mask"] = torch.from_numpy(mask)[None].to(self.device)
-        with torch.no_grad():
-            logits, _ = self.model(x)
-        logits = logits[0].float()
-        if self.temperature > 0:
-            a = int(torch.multinomial(torch.softmax(logits / self.temperature, -1), 1))
-        else:
-            a = int(logits.argmax())
+        x["kind"] = np.array([1 if forced else 0], np.int64)
+        x["mask"] = mask[None]
+        return x, (slots, move_ids, active)
+
+    def order(self, battle: AbstractBattle, a: int, plan: tuple):
+        """The poke-env order for action index a."""
+        slots, move_ids, active = plan
         if a >= A_SWITCH:
             return self.create_order(slots[a - A_SWITCH])
-        k = a % MAX_MOVES
-        move = {m.id: m for m in battle.available_moves}[move_ids[active][k]]
+        move = {m.id: m for m in battle.available_moves}[move_ids[active][a % MAX_MOVES]]
         return self.create_order(move, terastallize=a >= A_TERA)
+
+    def pick(self, logits: torch.Tensor) -> int:
+        if self.temperature > 0:
+            return int(torch.multinomial(torch.softmax(logits / self.temperature, -1), 1))
+        return int(logits.argmax())
+
+    def decide(self, battle: AbstractBattle):
+        obs = self.observe(battle)
+        if obs is None:
+            self.fallbacks += 1
+            return self.choose_random_move(battle)
+        x, plan = obs
+        with torch.no_grad():
+            logits, _ = self.model({k: torch.from_numpy(v).to(self.device) for k, v in x.items()})
+        return self.order(battle, self.pick(logits[0].float()), plan)

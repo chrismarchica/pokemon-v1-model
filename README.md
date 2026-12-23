@@ -19,7 +19,8 @@ pokeml/policy.py         PolicyNet: WinPredictor + action heads (4 moves, 4 Tera
 pokeml/policy_data.py    decision batches: the actor's side filled in from hindsight
 pokeml/train_policy.py   imitation learning on human choices, starting from the win model
 pokeml/bot.py            PolicyPlayer: plays live with a trained policy
-pokeml/evaluate.py       policy vs poke-env's random / max-power / heuristic bots
+pokeml/evaluate.py       policy vs poke-env's random / max-power / heuristic bots, or another policy (--baseline)
+pokeml/rl.py             self-play reinforcement learning (PPO) starting from the imitation policy
 scripts/validate_teams.js  bulk team validation with the local Showdown server
 ```
 
@@ -109,3 +110,24 @@ uv run python -m pokeml.evaluate --policy checkpoints/policy --games 200     # n
 
 `train_policy` prints `acc` (how often its top action is the human's), `random_acc` (a random legal action, for
 scale), accuracy for moves, Tera moves, voluntary switches and forced switches, and the value head's logloss.
+
+## Self-play (step 3)
+
+`rl.py` improves the imitation policy by playing. Worker processes play games on training teams with the current
+policy (sampling its actions) against itself, older snapshots of itself (the league, which starts with the imitation
+policy) or the heuristic bot. After each round of games, the learner runs PPO on them: reward +1 for a win and -1
+for a loss, at the end of the game. A penalty keeps the policy near the imitation policy and eases off over the run.
+Needs the Showdown server and `data/teams`.
+
+```bash
+uv run python -m pokeml.rl --init checkpoints/policy --out checkpoints/rl --workers 4
+uv run python -m pokeml.rl --init checkpoints/policy --out checkpoints/rl --workers 4 --resume checkpoints/rl/last.pt
+uv run python -m pokeml.evaluate --policy checkpoints/rl --baseline checkpoints/policy --games 1000
+```
+
+Each iteration prints games/s, wins by opponent type and the PPO statistics. `approx_kl` and `clipfrac` show how far
+one update moved the policy (around 0.002-0.02 and a few percent are healthy), and `kl_ref` shows how far it has moved
+from the imitation policy. Every `--eval-every` iterations it plays greedy games on held-out teams against the
+imitation policy and the heuristic bot, and writes `model.pt` and `history.json`. Step 3 is done when, over 1,000
+games on held-out teams, it clearly beats both.
+
