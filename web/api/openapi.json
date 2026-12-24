@@ -1,0 +1,820 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "pokeml battle API",
+        "version": "1",
+        "description": "Play Gen 9 OU against the pokeml bot. The page polls GET /api/battles/{id}."
+    },
+    "paths": {
+        "/api/battles": {
+            "post": {
+                "operationId": "battles_create",
+                "tags": [
+                    "battles"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewBattleRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BattleState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/battles/{match_id}": {
+            "get": {
+                "operationId": "battles_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "match_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "since",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "battles"
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BattleState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/battles/{match_id}/action": {
+            "post": {
+                "operationId": "battles_action_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "match_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "battles"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ActionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BattleState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/battles/{match_id}/forfeit": {
+            "post": {
+                "operationId": "battles_forfeit_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "match_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "battles"
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BattleState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/health": {
+            "get": {
+                "operationId": "health_retrieve",
+                "tags": [
+                    "health"
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Health"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/teams": {
+            "get": {
+                "operationId": "teams_retrieve",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "teams"
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TeamPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "ActionRequest": {
+                "type": "object",
+                "description": "Answer the decision the state endpoint is showing: a lead, a move (maybe with Tera) or a switch.",
+                "properties": {
+                    "decision": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "lead": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "move": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "tera": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "switch": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "decision"
+                ]
+            },
+            "BattleState": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/BattleStatus"
+                    },
+                    "decision": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "send this back with your action"
+                    },
+                    "kind": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/KindEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "turn": {
+                        "type": "integer"
+                    },
+                    "result": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "error": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "team": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OwnMon"
+                        }
+                    },
+                    "opponent": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TheirMon"
+                        }
+                    },
+                    "field": {
+                        "$ref": "#/components/schemas/Field"
+                    },
+                    "options": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Options"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "log": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Showdown protocol lines from `since` on"
+                    },
+                    "log_next": {
+                        "type": "integer",
+                        "description": "pass as `since` next time"
+                    }
+                },
+                "required": [
+                    "decision",
+                    "error",
+                    "field",
+                    "id",
+                    "kind",
+                    "log",
+                    "log_next",
+                    "opponent",
+                    "options",
+                    "result",
+                    "status",
+                    "team",
+                    "turn"
+                ]
+            },
+            "BattleStatus": {
+                "enum": [
+                    "starting",
+                    "your_turn",
+                    "waiting",
+                    "finished",
+                    "error"
+                ],
+                "type": "string",
+                "description": "* `starting` - starting\n* `your_turn` - your_turn\n* `waiting` - waiting\n* `finished` - finished\n* `error` - error"
+            },
+            "Error": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "detail"
+                ]
+            },
+            "Field": {
+                "type": "object",
+                "description": "Display names; the sides map a condition (e.g. \"Spikes\") to its layers or start turn.",
+                "properties": {
+                    "weather": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "terrain": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "your_side": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "their_side": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "terrain",
+                    "their_side",
+                    "weather",
+                    "your_side"
+                ]
+            },
+            "Health": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "checkpoint": {
+                        "type": "string"
+                    },
+                    "battles": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "battles",
+                    "checkpoint",
+                    "ok"
+                ]
+            },
+            "KindEnum": {
+                "enum": [
+                    "teampreview",
+                    "move"
+                ],
+                "type": "string",
+                "description": "* `teampreview` - teampreview\n* `move` - move"
+            },
+            "Move": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "base_power": {
+                        "type": "integer"
+                    },
+                    "accuracy": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "pp": {
+                        "type": "integer"
+                    },
+                    "max_pp": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "accuracy",
+                    "base_power",
+                    "category",
+                    "id",
+                    "max_pp",
+                    "name",
+                    "pp",
+                    "type"
+                ]
+            },
+            "NewBattleRequest": {
+                "type": "object",
+                "description": "Pick a ready-made team by id, or paste one in Showdown's export format.",
+                "properties": {
+                    "team_id": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "team": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000
+                    }
+                }
+            },
+            "NullEnum": {
+                "enum": [
+                    null
+                ]
+            },
+            "Options": {
+                "type": "object",
+                "description": "What the visitor may send now: leads at team preview, otherwise moves and switches.",
+                "properties": {
+                    "leads": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Move"
+                        }
+                    },
+                    "switches": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "can_tera": {
+                        "type": "boolean"
+                    },
+                    "force_switch": {
+                        "type": "boolean"
+                    },
+                    "trapped": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "OwnMon": {
+                "type": "object",
+                "description": "One of the visitor's own Pokémon: everything is known.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Showdown identifier, e.g. \"p1: Great Tusk\"; used for switches and leads"
+                    },
+                    "species": {
+                        "type": "string",
+                        "description": "species id, e.g. greattusk"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "display name, e.g. Great Tusk"
+                    },
+                    "level": {
+                        "type": "integer"
+                    },
+                    "hp": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "max_hp": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "hp_fraction": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "fainted": {
+                        "type": "boolean"
+                    },
+                    "item": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "display name, e.g. Heavy-Duty Boots"
+                    },
+                    "ability": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "display name"
+                    },
+                    "tera_type": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "terastallized": {
+                        "type": "boolean"
+                    },
+                    "boosts": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "stats": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "nullable": true
+                        }
+                    },
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Move"
+                        }
+                    }
+                },
+                "required": [
+                    "ability",
+                    "active",
+                    "boosts",
+                    "fainted",
+                    "hp",
+                    "hp_fraction",
+                    "id",
+                    "item",
+                    "level",
+                    "max_hp",
+                    "moves",
+                    "name",
+                    "species",
+                    "stats",
+                    "status",
+                    "tera_type",
+                    "terastallized"
+                ]
+            },
+            "ResultEnum": {
+                "enum": [
+                    "won",
+                    "lost",
+                    "tie"
+                ],
+                "type": "string",
+                "description": "* `won` - won\n* `lost` - lost\n* `tie` - tie"
+            },
+            "TeamPage": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "offset": {
+                        "type": "integer"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TeamSummary"
+                        }
+                    }
+                },
+                "required": [
+                    "count",
+                    "offset",
+                    "results"
+                ]
+            },
+            "TeamSummary": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "species": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "species"
+                ]
+            },
+            "TheirMon": {
+                "type": "object",
+                "description": "An opposing Pokémon: only what has been revealed.",
+                "properties": {
+                    "species": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "integer"
+                    },
+                    "hp_fraction": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "fainted": {
+                        "type": "boolean"
+                    },
+                    "item": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "display name; null = not revealed yet; \"none\" = it has no item"
+                    },
+                    "ability": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "tera_type": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "only once it has Terastallized"
+                    },
+                    "terastallized": {
+                        "type": "boolean"
+                    },
+                    "boosts": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "revealed move ids"
+                    }
+                },
+                "required": [
+                    "ability",
+                    "active",
+                    "boosts",
+                    "fainted",
+                    "hp_fraction",
+                    "item",
+                    "level",
+                    "moves",
+                    "name",
+                    "species",
+                    "status",
+                    "tera_type",
+                    "terastallized"
+                ]
+            }
+        }
+    }
+}

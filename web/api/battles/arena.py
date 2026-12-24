@@ -21,6 +21,7 @@ This module does not import Django, so it can be used and tested on its own.
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import secrets
 import threading
@@ -28,10 +29,12 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from poke_env import AccountConfiguration, ServerConfiguration
 from poke_env.battle import AbstractBattle, Move, Pokemon
 from poke_env.concurrency import POKE_LOOP
+from poke_env.data import GenData
 from poke_env.player import Player
 
 FORMAT = "gen9ou"
@@ -240,15 +243,39 @@ def _name(e) -> str | None:
     return e.name.lower() if e is not None else None
 
 
+DEX = GenData.from_gen(9).pokedex
+NAMES = json.loads((Path(__file__).parent / "names.json").read_text())  # scripts/export_names.js
+WEATHER = {"raindance": "Rain", "sunnyday": "Sun", "sandstorm": "Sandstorm", "snow": "Snow",
+           "snowscape": "Snow", "desolateland": "Harsh sun", "primordialsea": "Heavy rain",
+           "deltastream": "Strong winds"}
+
+
+def _species_name(mon: Pokemon) -> str:
+    return DEX.get(mon.species, {}).get("name", mon.species)
+
+
+def _item(item: str | None) -> str | None:
+    return NAMES["items"].get(item, item) if item else None
+
+
+def _ability(ability: str | None) -> str | None:
+    return NAMES["abilities"].get(ability, ability) if ability else None
+
+
+def _title(e) -> str:
+    """SideCondition.STEALTH_ROCK -> "Stealth Rock" """
+    return e.name.replace("_", " ").title()
+
+
 def _move(mv: Move) -> dict:
-    return {"id": mv.id, "type": _name(mv.type), "category": _name(mv.category), "base_power": mv.base_power,
+    return {"id": mv.id, "name": mv.entry.get("name", mv.id), "type": _name(mv.type), "category": _name(mv.category), "base_power": mv.base_power,
             "accuracy": mv.accuracy, "pp": mv.current_pp, "max_pp": mv.max_pp}
 
 
 def _own(key: str, mon: Pokemon) -> dict:
-    return {"id": key, "species": mon.species, "level": mon.level, "hp": mon.current_hp, "max_hp": mon.max_hp,
+    return {"id": key, "species": mon.species, "name": _species_name(mon), "level": mon.level, "hp": mon.current_hp, "max_hp": mon.max_hp,
             "hp_fraction": round(mon.current_hp_fraction, 3), "status": _name(mon.status), "active": mon.active,
-            "fainted": mon.fainted, "item": mon.item or None, "ability": mon.ability,
+            "fainted": mon.fainted, "item": _item(mon.item), "ability": _ability(mon.ability),
             "tera_type": _name(mon.tera_type), "terastallized": mon.is_terastallized,
             "boosts": {k: v for k, v in mon.boosts.items() if v}, "stats": dict(mon.stats or {}),
             "moves": [_move(mv) for mv in mon.moves.values()]}
@@ -257,9 +284,10 @@ def _own(key: str, mon: Pokemon) -> dict:
 def _theirs(mon: Pokemon) -> dict:
     """Only what the visitor has been shown about an opposing Pokémon."""
     item = mon.item
-    return {"species": mon.species, "level": mon.level, "hp_fraction": round(mon.current_hp_fraction, 3),
+    hp = round(mon.current_hp_fraction, 3) if mon.max_hp else 1.0  # team preview: HP not shown yet
+    return {"species": mon.species, "name": _species_name(mon), "level": mon.level, "hp_fraction": hp,
             "status": _name(mon.status), "active": mon.active, "fainted": mon.fainted,
-            "item": None if item == "unknown_item" else (item or "none"), "ability": mon.ability,
+            "item": None if item == "unknown_item" else (_item(item) or "none"), "ability": _ability(mon.ability),
             "tera_type": _name(mon.tera_type) if mon.is_terastallized else None,
             "terastallized": mon.is_terastallized, "boosts": {k: v for k, v in mon.boosts.items() if v},
             "moves": list(mon.moves)}
@@ -282,7 +310,8 @@ def describe(match: Match, since: int, start_timeout: float) -> dict:
     human, battle = match.human, match.battle
     since = max(0, since)
     out = {"id": match.id, "status": "starting", "decision": None, "kind": None, "turn": 0, "result": None,
-           "error": None, "team": [], "opponent": [], "field": {}, "options": None,
+           "error": None, "team": [], "opponent": [],
+           "field": {"weather": [], "terrain": [], "your_side": {}, "their_side": {}}, "options": None,
            "log": human.log[since:], "log_next": len(human.log)}
     if battle is None:
         error = _failure(match, start_timeout)
@@ -294,9 +323,10 @@ def describe(match: Match, since: int, start_timeout: float) -> dict:
     out["team"] = [_own(key, mon) for key, mon in battle.team.items()]
     seen = battle.opponent_team.values() if battle.opponent_team else battle.teampreview_opponent_team
     out["opponent"] = [_theirs(mon) for mon in seen]
-    out["field"] = {"weather": [_name(w) for w in battle.weather], "terrain": [_name(f) for f in battle.fields],
-                    "your_side": {_name(c): n for c, n in battle.side_conditions.items()},
-                    "their_side": {_name(c): n for c, n in battle.opponent_side_conditions.items()}}
+    out["field"] = {"weather": [WEATHER.get(_name(w), _title(w)) for w in battle.weather],
+                    "terrain": [_title(f) for f in battle.fields],
+                    "your_side": {_title(c): n for c, n in battle.side_conditions.items()},
+                    "their_side": {_title(c): n for c, n in battle.opponent_side_conditions.items()}}
 
     if battle.finished:
         out["status"] = "finished"

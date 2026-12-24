@@ -225,3 +225,6 @@ __marimo__/
 /data/
 /checkpoints/
 !/tests/data/*.log
+
+# the frontend's source folder, not a Python build folder (see lib/ above)
+!/web/frontend/src/lib/

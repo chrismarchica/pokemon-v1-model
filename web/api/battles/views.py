@@ -15,13 +15,15 @@ from __future__ import annotations
 from functools import wraps
 
 from django.conf import settings
+from django.http import FileResponse, HttpResponseNotFound
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .arena import Busy, ChoiceError, NotFound, StaleChoice
-from .serializers import Action, NewBattle
+from . import serializers as s
 from .services import get_arena
 from .teams import TeamError, catalog, validate
 
@@ -53,13 +55,27 @@ def int_param(request, name: str, default: int, lo: int, hi: int) -> int:
         return default
 
 
+def page(request):
+    """The frontend's 200.html for any non-API path; the browser then routes by itself."""
+    html = settings.FRONTEND_BUILD / "200.html"
+    if not html.exists():
+        return HttpResponseNotFound("The frontend isn't built: run `npm run build` in web/frontend.",
+                                   content_type="text/plain")
+    response = FileResponse(html.open("rb"), content_type="text/html")
+    response["Cache-Control"] = "no-cache"  # so a new build shows up straight away
+    return response
+
+
 class Health(APIView):
+    @extend_schema(responses=s.Health)
     def get(self, request):
         arena = get_arena()
         return Response({"ok": True, "checkpoint": settings.POKEML_CHECKPOINT.name, "battles": arena.count()})
 
 
 class Teams(APIView):
+    @extend_schema(parameters=[OpenApiParameter("offset", int), OpenApiParameter("limit", int)],
+                   responses={200: s.TeamPage, 400: s.Error})
     @errors_as_responses
     def get(self, request):
         teams = catalog()
@@ -73,9 +89,10 @@ class Battles(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "new_battle"
 
+    @extend_schema(request=s.NewBattle, responses={201: s.BattleState, 400: s.Error, 503: s.Error})
     @errors_as_responses
     def post(self, request):
-        body = NewBattle(data=request.data)
+        body = s.NewBattle(data=request.data)
         body.is_valid(raise_exception=True)
         if "team_id" in body.validated_data:
             teams = catalog()
@@ -91,15 +108,17 @@ class Battles(APIView):
 
 
 class BattleDetail(APIView):
+    @extend_schema(parameters=[OpenApiParameter("since", int)], responses={200: s.BattleState, 404: s.Error})
     @errors_as_responses
     def get(self, request, match_id: str):
         return Response(get_arena().state(match_id, since=int_param(request, "since", 0, 0, 10**7)))
 
 
 class BattleAction(APIView):
+    @extend_schema(request=s.Action, responses={200: s.BattleState, 400: s.Error, 404: s.Error, 409: s.Error})
     @errors_as_responses
     def post(self, request, match_id: str):
-        body = Action(data=request.data)
+        body = s.Action(data=request.data)
         body.is_valid(raise_exception=True)
         data = dict(body.validated_data)
         arena = get_arena()
@@ -108,6 +127,7 @@ class BattleAction(APIView):
 
 
 class BattleForfeit(APIView):
+    @extend_schema(request=None, responses={200: s.BattleState, 404: s.Error})
     @errors_as_responses
     def post(self, request, match_id: str):
         arena = get_arena()

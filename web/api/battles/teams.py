@@ -8,6 +8,9 @@ from functools import cache
 
 from django.conf import settings
 
+from poke_env.data import GenData
+
+from pokeml.parse import to_id
 from pokeml.teams import FORMAT, VALIDATOR
 
 MAX_TEAM_TEXT = 10_000
@@ -19,12 +22,16 @@ class TeamError(ValueError):
         self.errors = errors
 
 
+DEX = GenData.from_gen(9).pokedex
+
+
 def species(packed: str) -> list[str]:
-    """Species of a packed team, in order (a blank species field means it matches the nickname)."""
+    """Species display names of a packed team, in order (a blank species field means it matches the nickname)."""
     out = []
     for mon in packed.split("]"):
         fields = mon.split("|")
-        out.append(fields[1] or fields[0] if len(fields) > 1 else fields[0])
+        raw = fields[1] or fields[0] if len(fields) > 1 else fields[0]
+        out.append(DEX.get(to_id(raw), {}).get("name", raw))
     return out
 
 

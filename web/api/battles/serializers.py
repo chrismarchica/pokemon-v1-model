@@ -26,3 +26,111 @@ class Action(serializers.Serializer):
         if data.get("tera") and "move" not in data:
             raise serializers.ValidationError("tera goes with a move")
         return data
+
+
+# --- responses: these only document the JSON (for the OpenAPI schema and the page's types) ---
+
+class Move(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    type = serializers.CharField(allow_null=True)
+    category = serializers.CharField(allow_null=True)
+    base_power = serializers.IntegerField()
+    accuracy = serializers.FloatField()
+    pp = serializers.IntegerField()
+    max_pp = serializers.IntegerField()
+
+
+class OwnMon(serializers.Serializer):
+    """One of the visitor's own Pokémon: everything is known."""
+    id = serializers.CharField(help_text='Showdown identifier, e.g. "p1: Great Tusk"; used for switches and leads')
+    species = serializers.CharField(help_text="species id, e.g. greattusk")
+    name = serializers.CharField(help_text="display name, e.g. Great Tusk")
+    level = serializers.IntegerField()
+    hp = serializers.IntegerField(allow_null=True)
+    max_hp = serializers.IntegerField(allow_null=True)
+    hp_fraction = serializers.FloatField()
+    status = serializers.CharField(allow_null=True)
+    active = serializers.BooleanField()
+    fainted = serializers.BooleanField()
+    item = serializers.CharField(allow_null=True, help_text="display name, e.g. Heavy-Duty Boots")
+    ability = serializers.CharField(allow_null=True, help_text="display name")
+    tera_type = serializers.CharField(allow_null=True)
+    terastallized = serializers.BooleanField()
+    boosts = serializers.DictField(child=serializers.IntegerField())
+    stats = serializers.DictField(child=serializers.IntegerField(allow_null=True))
+    moves = Move(many=True)
+
+
+class TheirMon(serializers.Serializer):
+    """An opposing Pokémon: only what has been revealed."""
+    species = serializers.CharField()
+    name = serializers.CharField()
+    level = serializers.IntegerField()
+    hp_fraction = serializers.FloatField()
+    status = serializers.CharField(allow_null=True)
+    active = serializers.BooleanField()
+    fainted = serializers.BooleanField()
+    item = serializers.CharField(allow_null=True, help_text='display name; null = not revealed yet; "none" = it has no item')
+    ability = serializers.CharField(allow_null=True)
+    tera_type = serializers.CharField(allow_null=True, help_text="only once it has Terastallized")
+    terastallized = serializers.BooleanField()
+    boosts = serializers.DictField(child=serializers.IntegerField())
+    moves = serializers.ListField(child=serializers.CharField(), help_text="revealed move ids")
+
+
+class Field(serializers.Serializer):
+    """Display names; the sides map a condition (e.g. "Spikes") to its layers or start turn."""
+    weather = serializers.ListField(child=serializers.CharField())
+    terrain = serializers.ListField(child=serializers.CharField())
+    your_side = serializers.DictField(child=serializers.IntegerField())
+    their_side = serializers.DictField(child=serializers.IntegerField())
+
+
+class Options(serializers.Serializer):
+    """What the visitor may send now: leads at team preview, otherwise moves and switches."""
+    leads = serializers.ListField(child=serializers.CharField(), required=False)
+    moves = Move(many=True, required=False)
+    switches = serializers.ListField(child=serializers.CharField(), required=False)
+    can_tera = serializers.BooleanField(required=False)
+    force_switch = serializers.BooleanField(required=False)
+    trapped = serializers.BooleanField(required=False)
+
+
+class BattleState(serializers.Serializer):
+    id = serializers.CharField()
+    status = serializers.ChoiceField(["starting", "your_turn", "waiting", "finished", "error"])
+    decision = serializers.IntegerField(allow_null=True, help_text="send this back with your action")
+    kind = serializers.ChoiceField(["teampreview", "move"], allow_null=True)
+    turn = serializers.IntegerField()
+    result = serializers.ChoiceField(["won", "lost", "tie"], allow_null=True)
+    error = serializers.CharField(allow_null=True)
+    team = OwnMon(many=True)
+    opponent = TheirMon(many=True)
+    field = Field()
+    options = Options(allow_null=True)
+    log = serializers.ListField(child=serializers.CharField(), help_text="Showdown protocol lines from `since` on")
+    log_next = serializers.IntegerField(help_text="pass as `since` next time")
+
+
+class TeamSummary(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    species = serializers.ListField(child=serializers.CharField())
+
+
+class TeamPage(serializers.Serializer):
+    count = serializers.IntegerField()
+    offset = serializers.IntegerField()
+    results = TeamSummary(many=True)
+
+
+class Health(serializers.Serializer):
+    ok = serializers.BooleanField()
+    checkpoint = serializers.CharField()
+    battles = serializers.IntegerField()
+
+
+class Error(serializers.Serializer):
+    detail = serializers.CharField()
+    errors = serializers.ListField(child=serializers.CharField(), required=False)

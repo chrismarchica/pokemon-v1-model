@@ -23,6 +23,8 @@ cu132 = ["torch>=2.15.0"]
 web = [
     "django>=6.1.4",
     "djangorestframework>=3.18.3",
+    "drf-spectacular>=0.30.0",
+    "whitenoise>=6.12.0",
 ]
 
 [tool.uv]

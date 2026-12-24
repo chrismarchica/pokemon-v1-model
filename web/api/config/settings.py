@@ -7,6 +7,7 @@
     BOT_DELAY           seconds the bot waits before each move (default 0)
     MAX_BATTLES         battles running at once (default 20)
     BATTLE_IDLE_MINUTES forfeit a battle nobody has looked at for this long (default 30)
+    FRONTEND_BUILD      the built SvelteKit page, served at / (default web/frontend/build)
     DJANGO_SECRET_KEY, DJANGO_DEBUG, DJANGO_ALLOWED_HOSTS
 
 Relative paths are taken from the repo root. There is no database: battles live in
@@ -34,8 +35,12 @@ if not SECRET_KEY:
     raise RuntimeError("set DJANGO_SECRET_KEY when DJANGO_DEBUG=0")
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 
-INSTALLED_APPS = ["rest_framework", "battles"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.middleware.common.CommonMiddleware"]
+INSTALLED_APPS = ["rest_framework", "drf_spectacular", "battles"]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # the page's JS, CSS and icons
+    "django.middleware.common.CommonMiddleware",
+]
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 DATABASES: dict = {}
@@ -47,7 +52,16 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_RATES": {"new_battle": os.environ.get("NEW_BATTLE_RATE", "30/hour")},
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "pokeml battle API",
+    "DESCRIPTION": "Play Gen 9 OU against the pokeml bot. The page polls GET /api/battles/{id}.",
+    "VERSION": "1",
+    "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {"BattleStatus": ["starting", "your_turn", "waiting", "finished", "error"]},
 }
 
 POKEML_CHECKPOINT = env_path("POKEML_CHECKPOINT", "checkpoints/rl")
@@ -57,6 +71,14 @@ SHOWDOWN_DIR = env_path("SHOWDOWN_DIR", "~/pokemon-showdown")
 BOT_DELAY = float(os.environ.get("BOT_DELAY", "0"))
 MAX_BATTLES = int(os.environ.get("MAX_BATTLES", "20"))
 BATTLE_IDLE_MINUTES = float(os.environ.get("BATTLE_IDLE_MINUTES", "30"))
+
+# The frontend is a static single-page app (web/frontend, `npm run build`). WhiteNoise serves its
+# files from the site root; any other non-API path gets 200.html (battles.views.page).
+FRONTEND_BUILD = env_path("FRONTEND_BUILD", "web/frontend/build")
+STATIC_URL = "static/"
+if FRONTEND_BUILD.is_dir():
+    WHITENOISE_ROOT = FRONTEND_BUILD
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^.*/_app/immutable/"  # hashed file names: cache them forever
 
 LOGGING = {
     "version": 1,

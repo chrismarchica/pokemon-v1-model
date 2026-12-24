@@ -75,6 +75,7 @@ def stub():
 
 def test_species_from_packed_team():
     assert species(PACKED) == ["Weavile", "Dragonite"]
+    assert species("|WeezingGalar|BlackSludge|Levitate|Toxic|Bold|||||||") == ["Weezing-Galar"]
 
 
 def test_battle_requests(stub):
@@ -105,6 +106,35 @@ def test_ready_made_team(stub):
     assert c.post("/api/battles", {"team_id": teams["count"]}, format="json").status_code == 400
     assert c.post("/api/battles", {"team_id": 1}, format="json").status_code == 201
     assert stub.started and "]" in stub.started[0]
+
+
+def test_schema_is_up_to_date():
+    """web/api/openapi.json (and the page's types built from it) must match the views."""
+    import json
+
+    from drf_spectacular.generators import SchemaGenerator
+    from drf_spectacular.renderers import OpenApiJsonRenderer
+
+    schema = SchemaGenerator().get_schema(request=None, public=True)
+    fresh = json.loads(OpenApiJsonRenderer().render(schema, renderer_context={}))
+    committed = json.loads((ROOT / "web" / "api" / "openapi.json").read_text())
+    assert fresh == committed, ("API changed: run `uv run python web/api/manage.py spectacular --format openapi-json "
+                                "--file web/api/openapi.json` and `npm run types` in web/frontend")
+
+
+def test_frontend_routes(tmp_path):
+    """Non-API paths get the single-page app's 200.html; /api paths never do."""
+    from django.test import override_settings
+
+    c = APIClient()
+    with override_settings(FRONTEND_BUILD=tmp_path):
+        assert c.get("/battle/abc").status_code == 404  # not built yet
+        (tmp_path / "200.html").write_text("<!doctype html><title>app</title>")
+        for path in ("/", "/battle/abc"):
+            r = c.get(path)
+            assert r.status_code == 200 and b"<title>app</title>" in b"".join(r.streaming_content)
+        assert c.get("/api/nope").status_code == 404
+        assert c.get("/api").status_code == 404
 
 
 def showdown_up() -> bool:

@@ -1,3 +1,8 @@
-from django.urls import include, path
+from django.urls import include, path, re_path
 
-urlpatterns = [path("api/", include("battles.urls"))]
+from battles.views import page
+
+urlpatterns = [
+    path("api/", include("battles.urls")),
+    re_path(r"^(?!api(?:/|$)).*$", page),  # every other path is the single-page app
+]
