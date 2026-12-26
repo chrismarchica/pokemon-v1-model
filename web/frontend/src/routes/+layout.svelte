@@ -13,7 +13,6 @@
 
 <header>
 	<a href="/">pokeml</a>
-	<span class="muted">Gen 9 OU against a bot trained on human games and self-play</span>
 </header>
 
 <main>{@render children()}</main>
@@ -29,5 +28,5 @@
 	}
 	header a { font-weight: 800; font-size: 1.2rem; color: var(--accent); text-decoration: none; }
 	main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
-	@media (max-width: 600px) { header span { display: none; } main { padding: 0.75rem; } }
+	@media (max-width: 600px) { main { padding: 0.75rem; } }
 </style>

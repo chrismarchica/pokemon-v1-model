@@ -18,6 +18,11 @@
 	let problems = $state<string[]>([]);
 	let resumable = $state<string | null>(null);
 
+	// a few Pokémon from the first teams, standing on the hills in the banner
+	const parade = $derived(
+		teams.slice(0, 5).map((t, i) => ({ sprite: t.sprites[i % t.sprites.length], name: t.species[i % t.species.length] }))
+	);
+
 	const shown = $derived.by(() => {
 		const q = filter.trim().toLowerCase();
 		return q ? teams.filter((t) => t.species.some((s) => s.toLowerCase().includes(q))) : teams;
@@ -77,6 +82,31 @@
 	});
 </script>
 
+<section class="hero">
+	<div class="sky"></div>
+	<div class="sun"></div>
+	<span class="cloud c1"></span><span class="cloud c2"></span><span class="cloud c3"></span>
+	<svg class="hills" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden="true">
+		<path class="far" d="M0 150 C 180 90 320 120 480 135 S 820 70 1000 110 S 1300 140 1440 100 V260 H0Z" />
+		<path class="mid" d="M0 190 C 220 140 420 175 640 170 S 1000 130 1200 160 S 1380 175 1440 165 V260 H0Z" />
+		<path class="near" d="M0 230 C 260 200 520 222 760 215 S 1180 200 1440 215 V260 H0Z" />
+	</svg>
+	{#if parade.length}
+		<div class="parade" aria-hidden="true">
+			{#each parade as p, i (i)}
+				<span style:--i={i}><Sprite sprite={p.sprite} name={p.name} still scale={0.75} /></span>
+			{/each}
+		</div>
+	{/if}
+	<div class="copy">
+		<h1>Pick a team and battle the bot</h1>
+		<p>
+			Every team is legal in Gen 9 OU. The bot plays a random team from the same pool, and it only
+			sees what an opponent would see.
+		</p>
+	</div>
+</section>
+
 {#if resumable}
 	<div class="resume panel">
 		<span>You have a battle in progress.</span>
@@ -84,14 +114,6 @@
 		<button onclick={() => { current.clear(); resumable = null; }}>Abandon</button>
 	</div>
 {/if}
-
-<section class="intro">
-	<h1>Pick a team and battle the bot</h1>
-	<p class="muted">
-		Every team is legal in Gen 9 OU. The bot plays a random team from the same pool, and it only
-		sees what an opponent would see.
-	</p>
-</section>
 
 <div class="tabs">
 	<button class={{ on: tab === 'ready' }} onclick={() => (tab = 'ready')}>Ready-made teams</button>
@@ -138,8 +160,32 @@
 {#if starting}<p class="muted">Starting the battle…</p>{/if}
 
 <style>
-	.intro { margin-bottom: 1.25rem; }
-	.intro p { max-width: 60ch; }
+	/* full-width banner: an original scene drawn in CSS and SVG */
+	.hero { position: relative; overflow: hidden; isolation: isolate; margin: -1.5rem calc(50% - 50vw) 1.5rem;
+		min-height: 300px; display: flex; align-items: flex-start; }
+	.sky { position: absolute; inset: 0; z-index: -3; background: linear-gradient(#5fb6ec, #a9dcf5 55%, #e6f5ef); }
+	.sun { position: absolute; z-index: -3; right: 12%; top: -60px; width: 260px; height: 260px; border-radius: 50%;
+		background: radial-gradient(circle, rgb(255 244 190) 0 22%, rgb(255 220 130 / 0.55) 38%, transparent 68%); }
+	.cloud { position: absolute; z-index: -2; height: 34px; border-radius: 99px; background: rgb(255 255 255 / 0.85);
+		box-shadow: 34px -16px 0 6px rgb(255 255 255 / 0.85), 74px -2px 0 0 rgb(255 255 255 / 0.8); animation: drift linear infinite; }
+	.c1 { width: 120px; top: 70px; animation-duration: 70s; animation-delay: -10s; }
+	.c2 { width: 90px; top: 140px; animation-duration: 95s; animation-delay: -55s; opacity: 0.8; }
+	.c3 { width: 150px; top: 40px; animation-duration: 120s; animation-delay: -90s; opacity: 0.7; }
+	@keyframes drift { from { left: -220px; } to { left: 100%; } }
+	.hills { position: absolute; z-index: -1; left: 0; bottom: 0; width: 100%; height: 150px; }
+	.far { fill: #9fcf86; } .mid { fill: #7fbe62; } .near { fill: var(--bg); }
+	.parade { position: absolute; right: max(1.5rem, calc(50vw - 550px)); bottom: 26px; display: flex; align-items: flex-end; gap: 0.25rem; }
+	.parade span { animation: hop 2.8s ease-in-out infinite; animation-delay: calc(var(--i) * -0.55s); }
+	.copy { width: min(1100px, 100%); margin: 0 auto; padding: 2.75rem 1.5rem 0; color: #10324a; }
+	.copy h1 { font-size: clamp(1.8rem, 4.5vw, 2.8rem); letter-spacing: -0.02em; text-shadow: 0 2px 0 rgb(255 255 255 / 0.5); }
+	.copy p { max-width: 46ch; margin: 0.6rem 0 0; font-size: 1.02rem; color: #23506d; }
+	@media (max-width: 760px) {
+		.hero { min-height: 330px; margin-top: -0.75rem; }
+		.parade { right: 50%; translate: 50% 0; bottom: 18px; scale: 0.8; transform-origin: 50% 100%; }
+		.parade span:nth-child(n + 4) { display: none; }
+		.copy { padding: 1.75rem 0.9rem 0; }
+	}
+	@media (prefers-reduced-motion: reduce) { .cloud, .parade span { animation: none; } }
 	.resume { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; border-color: var(--accent); }
 	.resume span { flex: 1; font-weight: 600; }
 	.tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
@@ -153,7 +199,7 @@
 	.sprites { display: flex; justify-content: space-between; align-items: flex-end; min-height: 44px; }
 	.team:hover:not(:disabled) .sprites :global(img) { animation: hop 0.4s ease-out; }
 	.team:hover:not(:disabled) .sprites :global(img:nth-child(2n)) { animation-delay: 0.06s; }
-	@keyframes hop { 40% { transform: translateY(-5px); } }
+	@keyframes hop { 0%, 100% { transform: none; } 40% { transform: translateY(-5px); } 55% { transform: none; } }
 	.more { margin: 1.25rem auto 0; display: block; }
 	.paste { display: grid; gap: 0.75rem; }
 	.paste p { margin: 0; }

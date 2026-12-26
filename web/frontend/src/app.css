@@ -11,7 +11,7 @@
 	background: var(--bg);
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; overflow-x: clip; } /* full-width banners use 100vw, which counts the scrollbar */
 h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 button {
 	font: inherit;
