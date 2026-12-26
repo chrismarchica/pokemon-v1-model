@@ -31,6 +31,7 @@ from rest_framework.test import APIClient  # noqa: E402
 
 from battles import services  # noqa: E402
 from battles.arena import Arena, ChoiceError, NotFound, StaleChoice, server_config  # noqa: E402
+from battles import dex  # noqa: E402
 from battles.teams import species  # noqa: E402
 
 PACKED = ("Weavile||HeavyDutyBoots|Pressure|IcicleCrash|Jolly|,252,,,4,252|F||||,,,,,Fire]"
@@ -74,8 +75,19 @@ def stub():
 
 
 def test_species_from_packed_team():
-    assert species(PACKED) == ["Weavile", "Dragonite"]
-    assert species("|WeezingGalar|BlackSludge|Levitate|Toxic|Bold|||||||") == ["Weezing-Galar"]
+    assert species(PACKED) == ["weavile", "dragonite"]
+    assert species("|WeezingGalar|BlackSludge|Levitate|Toxic|Bold|||||||") == ["weezinggalar"]
+
+
+def test_dex_names_types_and_sprites():
+    assert dex.display_name("weezinggalar") == "Weezing-Galar"
+    assert dex.types("Great Tusk") == ["ground", "fighting"]
+    # Showdown's sprite file names: base species, then "-forme"; hyphens inside a base name go
+    assert dex.sprite("weezinggalar") == "weezing-galar"
+    assert dex.sprite("urshifurapidstrike") == "urshifu-rapidstrike"
+    assert dex.sprite("greattusk") == "greattusk"
+    assert dex.sprite("chiyu") == "chiyu"
+    assert dex.sprite("hooh") == "hooh"
 
 
 def test_battle_requests(stub):
@@ -103,6 +115,7 @@ def test_ready_made_team(stub):
     c = APIClient()
     teams = c.get("/api/teams?limit=3").json()
     assert len(teams["results"]) == 3 and len(teams["results"][0]["species"]) == 6
+    assert len(teams["results"][0]["sprites"]) == 6
     assert c.post("/api/battles", {"team_id": teams["count"]}, format="json").status_code == 400
     assert c.post("/api/battles", {"team_id": 1}, format="json").status_code == 201
     assert stub.started and "]" in stub.started[0]

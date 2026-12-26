@@ -8,10 +8,10 @@ from functools import cache
 
 from django.conf import settings
 
-from poke_env.data import GenData
-
 from pokeml.parse import to_id
 from pokeml.teams import FORMAT, VALIDATOR
+
+from . import dex
 
 MAX_TEAM_TEXT = 10_000
 
@@ -22,28 +22,29 @@ class TeamError(ValueError):
         self.errors = errors
 
 
-DEX = GenData.from_gen(9).pokedex
-
-
 def species(packed: str) -> list[str]:
-    """Species display names of a packed team, in order (a blank species field means it matches the nickname)."""
+    """Species ids of a packed team, in order (a blank species field means it matches the nickname)."""
     out = []
     for mon in packed.split("]"):
         fields = mon.split("|")
         raw = fields[1] or fields[0] if len(fields) > 1 else fields[0]
-        out.append(DEX.get(to_id(raw), {}).get("name", raw))
+        out.append(to_id(raw))
     return out
 
 
 @cache
 def catalog() -> list[dict]:
-    """[{"id", "name", "species", "packed"}] from POKEML_TEAMS, in file order."""
+    """[{"id", "name", "species", "sprites", "packed"}] from POKEML_TEAMS, in file order."""
     path = settings.POKEML_TEAMS
     if not path.exists():
         raise TeamError([f"{path} is missing: run `uv run python -m pokeml.teams` first"])
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return [{"id": i, "name": r["name"], "species": species(r["packed"]), "packed": r["packed"]}
-            for i, r in enumerate(rows)]
+    teams = []
+    for i, r in enumerate(rows):
+        ids = species(r["packed"])
+        teams.append({"id": i, "name": r["name"], "species": [dex.display_name(s) for s in ids],
+                      "sprites": [dex.sprite(s) for s in ids], "packed": r["packed"]})
+    return teams
 
 
 def validate(text: str) -> str:

@@ -606,6 +606,17 @@
                         "type": "string",
                         "description": "display name, e.g. Great Tusk"
                     },
+                    "sprite": {
+                        "type": "string",
+                        "description": "Showdown sprite file name, e.g. weezing-galar"
+                    },
+                    "types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "base types, lowercase: [\"ground\", \"fighting\"]"
+                    },
                     "level": {
                         "type": "integer"
                     },
@@ -682,10 +693,12 @@
                     "moves",
                     "name",
                     "species",
+                    "sprite",
                     "stats",
                     "status",
                     "tera_type",
-                    "terastallized"
+                    "terastallized",
+                    "types"
                 ]
             },
             "ResultEnum": {
@@ -696,6 +709,31 @@
                 ],
                 "type": "string",
                 "description": "* `won` - won\n* `lost` - lost\n* `tie` - tie"
+            },
+            "SeenMove": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "category",
+                    "id",
+                    "name",
+                    "type"
+                ]
             },
             "TeamPage": {
                 "type": "object",
@@ -732,13 +770,22 @@
                         "type": "array",
                         "items": {
                             "type": "string"
-                        }
+                        },
+                        "description": "display names"
+                    },
+                    "sprites": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Showdown sprite file names"
                     }
                 },
                 "required": [
                     "id",
                     "name",
-                    "species"
+                    "species",
+                    "sprites"
                 ]
             },
             "TheirMon": {
@@ -750,6 +797,17 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "sprite": {
+                        "type": "string",
+                        "description": "Showdown sprite file name, e.g. weezing-galar"
+                    },
+                    "types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "base types, lowercase: [\"ground\", \"fighting\"]"
                     },
                     "level": {
                         "type": "integer"
@@ -794,9 +852,9 @@
                     "moves": {
                         "type": "array",
                         "items": {
-                            "type": "string"
+                            "$ref": "#/components/schemas/SeenMove"
                         },
-                        "description": "revealed move ids"
+                        "description": "revealed moves"
                     }
                 },
                 "required": [
@@ -810,9 +868,11 @@
                     "moves",
                     "name",
                     "species",
+                    "sprite",
                     "status",
                     "tera_type",
-                    "terastallized"
+                    "terastallized",
+                    "types"
                 ]
             }
         }

@@ -41,11 +41,20 @@ class Move(serializers.Serializer):
     max_pp = serializers.IntegerField()
 
 
+class SeenMove(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    type = serializers.CharField(allow_null=True)
+    category = serializers.CharField(allow_null=True)
+
+
 class OwnMon(serializers.Serializer):
     """One of the visitor's own Pokémon: everything is known."""
     id = serializers.CharField(help_text='Showdown identifier, e.g. "p1: Great Tusk"; used for switches and leads')
     species = serializers.CharField(help_text="species id, e.g. greattusk")
     name = serializers.CharField(help_text="display name, e.g. Great Tusk")
+    sprite = serializers.CharField(help_text="Showdown sprite file name, e.g. weezing-galar")
+    types = serializers.ListField(child=serializers.CharField(), help_text='base types, lowercase: ["ground", "fighting"]')
     level = serializers.IntegerField()
     hp = serializers.IntegerField(allow_null=True)
     max_hp = serializers.IntegerField(allow_null=True)
@@ -66,6 +75,8 @@ class TheirMon(serializers.Serializer):
     """An opposing Pokémon: only what has been revealed."""
     species = serializers.CharField()
     name = serializers.CharField()
+    sprite = serializers.CharField(help_text="Showdown sprite file name, e.g. weezing-galar")
+    types = serializers.ListField(child=serializers.CharField(), help_text='base types, lowercase: ["ground", "fighting"]')
     level = serializers.IntegerField()
     hp_fraction = serializers.FloatField()
     status = serializers.CharField(allow_null=True)
@@ -76,7 +87,7 @@ class TheirMon(serializers.Serializer):
     tera_type = serializers.CharField(allow_null=True, help_text="only once it has Terastallized")
     terastallized = serializers.BooleanField()
     boosts = serializers.DictField(child=serializers.IntegerField())
-    moves = serializers.ListField(child=serializers.CharField(), help_text="revealed move ids")
+    moves = SeenMove(many=True, help_text="revealed moves")
 
 
 class Field(serializers.Serializer):
@@ -116,7 +127,8 @@ class BattleState(serializers.Serializer):
 class TeamSummary(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
-    species = serializers.ListField(child=serializers.CharField())
+    species = serializers.ListField(child=serializers.CharField(), help_text="display names")
+    sprites = serializers.ListField(child=serializers.CharField(), help_text="Showdown sprite file names")
 
 
 class TeamPage(serializers.Serializer):

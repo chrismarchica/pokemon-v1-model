@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { ApiError, api, current } from '#lib/api.ts';
 	import type { TeamSummary } from '#lib/types.ts';
+	import Sprite from '#lib/components/Sprite.svelte';
 
 	const PAGE = 48;
 	let teams = $state<TeamSummary[]>([]);
@@ -110,6 +111,11 @@
 		{#each shown as t (t.id)}
 			<button class="team" disabled={starting} onclick={() => start({ team_id: t.id })}>
 				<span class="name">{label(t.name)}</span>
+				<span class="sprites">
+					{#each t.sprites as sprite, i (i)}
+						<Sprite {sprite} name={t.species[i]} still lazy scale={0.29} />
+					{/each}
+				</span>
 				<span class="species">{t.species.join(' · ')}</span>
 			</button>
 		{/each}
@@ -143,7 +149,11 @@
 	.team { display: grid; gap: 0.35rem; text-align: left; padding: 0.85rem 1rem; border-radius: var(--radius); }
 	.team:hover:not(:disabled) { border-color: var(--accent); }
 	.name { font-weight: 700; font-size: 0.9rem; }
-	.species { font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+	.species { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+	.sprites { display: flex; justify-content: space-between; align-items: flex-end; min-height: 44px; }
+	.team:hover:not(:disabled) .sprites :global(img) { animation: hop 0.4s ease-out; }
+	.team:hover:not(:disabled) .sprites :global(img:nth-child(2n)) { animation-delay: 0.06s; }
+	@keyframes hop { 40% { transform: translateY(-5px); } }
 	.more { margin: 1.25rem auto 0; display: block; }
 	.paste { display: grid; gap: 0.75rem; }
 	.paste p { margin: 0; }

@@ -201,6 +201,10 @@ export interface components {
             species: string;
             /** @description display name, e.g. Great Tusk */
             name: string;
+            /** @description Showdown sprite file name, e.g. weezing-galar */
+            sprite: string;
+            /** @description base types, lowercase: ["ground", "fighting"] */
+            types: string[];
             level: number;
             hp: number | null;
             max_hp: number | null;
@@ -230,6 +234,12 @@ export interface components {
          * @enum {string}
          */
         ResultEnum: "won" | "lost" | "tie";
+        SeenMove: {
+            id: string;
+            name: string;
+            type: string | null;
+            category: string | null;
+        };
         TeamPage: {
             count: number;
             offset: number;
@@ -238,12 +248,19 @@ export interface components {
         TeamSummary: {
             id: number;
             name: string;
+            /** @description display names */
             species: string[];
+            /** @description Showdown sprite file names */
+            sprites: string[];
         };
         /** @description An opposing Pokémon: only what has been revealed. */
         TheirMon: {
             species: string;
             name: string;
+            /** @description Showdown sprite file name, e.g. weezing-galar */
+            sprite: string;
+            /** @description base types, lowercase: ["ground", "fighting"] */
+            types: string[];
             level: number;
             /** Format: double */
             hp_fraction: number;
@@ -259,8 +276,8 @@ export interface components {
             boosts: {
                 [key: string]: number;
             };
-            /** @description revealed move ids */
-            moves: string[];
+            /** @description revealed moves */
+            moves: components["schemas"]["SeenMove"][];
         };
     };
     responses: never;

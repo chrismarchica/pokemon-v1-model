@@ -6,25 +6,42 @@
 	import { ApiError, api, current } from '#lib/api.ts';
 	import type { BattleState, Choice, OwnMon } from '#lib/types.ts';
 	import { typeColor } from '#lib/pokemon.ts';
-	import ActiveMon from '#lib/components/ActiveMon.svelte';
+	import { Playback, type Speed } from '#lib/playback.svelte.ts';
+	import Arena from '#lib/components/Arena.svelte';
 	import BattleLog from '#lib/components/BattleLog.svelte';
-	import Bench from '#lib/components/Bench.svelte';
+	import Sprite from '#lib/components/Sprite.svelte';
 	import TypeBadge from '#lib/components/TypeBadge.svelte';
 
 	const id = $derived(page.params.id!);
 	let st = $state<BattleState | null>(null);
-	let log = $state<string[]>([]);
+	let pb = $state(new Playback());
 	let tera = $state(false);
 	let sending = $state(false);
 	let error = $state('');
 	let gone = $state(false);
 
 	const me = $derived(st?.team[0]?.id.slice(0, 2) ?? 'p1');
-	const mine = $derived(st?.team.find((m) => m.active));
-	const theirs = $derived(st?.opponent.find((m) => m.active));
-	const opts = $derived(st?.status === 'your_turn' ? st.options : null);
+	const opts = $derived(st?.status === 'your_turn' && !pb.busy ? st.options : null);
 	const byId = $derived(new Map((st?.team ?? []).map((m) => [m.id, m])));
+	const active = $derived(st?.team.find((m) => m.active));
 	const over = $derived(st?.status === 'finished' || st?.status === 'error');
+	const done = $derived(over && !pb.busy); // the result shows once the last turn has played
+	const preview = $derived(
+		st && pb.scene.turn === 0 && !pb.scene.me.active && !pb.scene.them.active
+			? { mine: st.team, theirs: st.opponent }
+			: null
+	);
+
+	const caption = $derived.by(() => {
+		if (!st) return '';
+		if (pb.busy) return pb.caption;
+		if (st.status === 'finished') return st.result === 'won' ? 'You won the battle!' : st.result === 'lost' ? 'The bot won the battle.' : 'The battle ended in a tie.';
+		if (st.status === 'error') return 'Something went wrong.';
+		if (st.status === 'waiting') return 'Waiting for the bot…';
+		if (st.kind === 'teampreview') return 'Choose the Pokémon to lead with.';
+		if (st.options?.force_switch) return 'Choose a Pokémon to send in.';
+		return pb.scene.me.active ? `What will ${pb.scene.me.active.name} do?` : '';
+	});
 
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,16 +49,21 @@
 	function poll(battleId: string): () => void {
 		let stopped = false;
 		let since = 0; // log lines already fetched
+		const player = new Playback();
+		pb = player;
 		st = null;
-		log = [];
 		gone = false;
 		(async () => {
+			let first = true;
 			while (!stopped) {
 				try {
 					const s = await api.state(battleId, since);
 					if (stopped) return;
-					log.push(...s.log);
 					since = s.log_next;
+					if (first && s.status !== 'starting') {
+						player.start(s); // a fresh page or a resume: show the battle as it is now
+						first = false;
+					} else if (!first) player.push(s);
 					st = s;
 					error = '';
 					if (s.status === 'finished' || s.status === 'error') {
@@ -60,7 +82,10 @@
 				await sleep(st?.status === 'your_turn' ? 1500 : 400);
 			}
 		})();
-		return () => (stopped = true);
+		return () => {
+			stopped = true;
+			player.stop();
+		};
 	}
 
 	$effect(() => {
@@ -74,7 +99,7 @@
 		error = '';
 		try {
 			const s = await api.act(id, st.decision, choice);
-			st = { ...s, log: [] }; // the poller keeps fetching the log; this just hides the buttons now
+			st = { ...s, log: [] }; // the poller feeds the log to playback; this just hides the buttons now
 			tera = false;
 		} catch (e) {
 			// 409: already answered (another tab, or a double click); the next poll catches up
@@ -98,8 +123,9 @@
 		goto(resolve('/'));
 	}
 
-	const switchInfo = (m: OwnMon | undefined) =>
-		m ? `${Math.round(m.hp_fraction * 100)}% HP${m.status ? ` · ${m.status.toUpperCase()}` : ''}` : '';
+	const SPEEDS: [Speed, string][] = [[1, '1×'], [2, '2×'], [0, 'Skip']];
+	const hpLine = (m: OwnMon | undefined) =>
+		m ? `${Math.round(m.hp_fraction * 100)}%${m.status ? ` · ${m.status.toUpperCase()}` : ''}` : '';
 </script>
 
 {#if gone}
@@ -109,135 +135,167 @@
 		<button class="primary" onclick={newBattle}>Start a new battle</button>
 	</div>
 {:else if !st || st.status === 'starting'}
-	<div class="panel center"><p class="muted">Connecting to the battle…</p></div>
+	<div class="panel center"><div class="spinner"></div><p class="muted">Connecting to the battle…</p></div>
 {:else}
 	<div class="bar">
-		<span class="turn">{st.turn ? `Turn ${st.turn}` : 'Team preview'}</span>
-		{#if st.field.weather.length || st.field.terrain.length}
-			<span class="muted">{[...st.field.weather, ...st.field.terrain].join(' · ')}</span>
-		{/if}
+		<span class="turn">{pb.scene.turn ? `Turn ${pb.scene.turn}` : 'Team preview'}</span>
 		<span class="spacer"></span>
+		<span class="speed" role="group" aria-label="Animation speed">
+			{#each SPEEDS as [s, label] (s)}
+				<button class={{ on: pb.speed === s }} onclick={() => pb.setSpeed(s)}>{label}</button>
+			{/each}
+		</span>
 		{#if !over}<button onclick={forfeit}>Forfeit</button>{/if}
 	</div>
 
-	{#if st.status === 'finished'}
-		<div class={['result panel', { won: st.result === 'won' }]}>
-			<h2>{st.result === 'won' ? 'You won!' : st.result === 'lost' ? 'The bot won.' : "It's a tie."}</h2>
-			<button class="primary" onclick={newBattle}>Battle again</button>
-		</div>
-	{:else if st.status === 'error'}
-		<div class="result panel error">
-			<h2>Something went wrong</h2>
-			<p>{st.error}</p>
-			<button class="primary" onclick={newBattle}>Back to teams</button>
-		</div>
-	{/if}
-
 	<div class="layout">
-		<div class="field">
-			<section>
-				<div class="side-head"><h3>Opponent</h3><Bench team={st.opponent} /></div>
-				{#if st.kind !== 'teampreview' && st.turn > 0}<ActiveMon mon={theirs} mine={false} />{/if}
-				{#if Object.keys(st.field.their_side).length}
-					<p class="hazards">Their side: {Object.keys(st.field.their_side).join(' · ')}</p>
+		<div class="main">
+			<div class="arena-wrap">
+				<Arena scene={pb.scene} fx={pb.fx} {caption} {preview} />
+				{#if done}
+					<div class={['result', st.result ?? 'error']}>
+						{#if st.status === 'finished'}
+							<h2>{st.result === 'won' ? 'Victory!' : st.result === 'lost' ? 'Defeat' : 'Tie'}</h2>
+							<div class="team">
+								{#each st.team as m (m.id)}
+									<span class={{ out: m.fainted }}><Sprite sprite={m.sprite} name={m.name} types={m.types} still scale={0.8} /></span>
+								{/each}
+							</div>
+						{:else}
+							<h2>Something went wrong</h2>
+							<p>{st.error}</p>
+						{/if}
+						<button class="primary" onclick={newBattle}>{st.status === 'finished' ? 'Battle again' : 'Back to teams'}</button>
+					</div>
 				{/if}
-			</section>
+			</div>
 
-			<section>
-				{#if st.kind !== 'teampreview' && st.turn > 0}<ActiveMon mon={mine} mine={true} />{/if}
-				{#if Object.keys(st.field.your_side).length}
-					<p class="hazards">Your side: {Object.keys(st.field.your_side).join(' · ')}</p>
-				{/if}
-				<div class="side-head"><h3>You</h3><Bench team={st.team} /></div>
-			</section>
-
-			{#if !over}<section class="controls panel">
+			{#if !over}<section class="controls">
 				{#if opts && st.kind === 'teampreview'}
-					<h3>Choose your lead</h3>
 					<div class="choices leads">
 						{#each opts.leads ?? [] as lead (lead)}
-							<button disabled={sending} onclick={() => send({ lead })}>
-								<strong>{byId.get(lead)?.name ?? lead}</strong>
-								<small class="muted">{byId.get(lead)?.moves.map((mv) => mv.name).join(', ')}</small>
-							</button>
+							{@render monButton(lead, () => send({ lead }), byId.get(lead)?.moves.map((mv) => mv.name).join(' · ') ?? '')}
 						{/each}
 					</div>
 				{:else if opts}
 					{#if opts.moves?.length}
-						<div class="head">
-							<h3>{opts.force_switch ? 'Switch in' : 'Attack'}</h3>
-							{#if opts.can_tera && mine?.tera_type}
-								<label class="tera" style:--c={typeColor(mine.tera_type)}>
-									<input type="checkbox" bind:checked={tera} /> Terastallize
-									<TypeBadge type={mine.tera_type} />
-								</label>
-							{/if}
-						</div>
 						<div class="choices moves">
 							{#each opts.moves as mv (mv.id)}
-								<button class="move" disabled={sending} style:--c={typeColor(mv.type)}
-									onclick={() => send({ move: mv.id, tera })}>
+								<button class="move" disabled={sending} style:--c={typeColor(mv.type)} onclick={() => send({ move: mv.id, tera })}>
 									<strong>{mv.name}</strong>
 									<small>
 										<TypeBadge type={mv.type} />
-										{mv.base_power ? `${mv.base_power} BP` : mv.category}
-										· {mv.pp}/{mv.max_pp} PP
+										<span>{mv.base_power ? `${mv.base_power} BP` : mv.category}</span>
+										<span class="pp">{mv.pp}/{mv.max_pp} PP</span>
 									</small>
 								</button>
 							{/each}
 						</div>
+						{#if opts.can_tera && active?.tera_type}
+							<label class={['tera', { on: tera }]} style:--c={typeColor(active.tera_type)}>
+								<input type="checkbox" bind:checked={tera} />
+								<span class="gem"></span> Terastallize into <TypeBadge type={active.tera_type} />
+							</label>
+						{/if}
 					{/if}
 					{#if opts.switches?.length}
-						<h3>{opts.moves?.length ? 'Switch' : 'Choose your next Pokémon'}</h3>
+						{#if opts.moves?.length}<h3>Switch</h3>{/if}
 						{#if opts.trapped}<p class="muted">You're trapped and can't switch.</p>{/if}
 						<div class="choices switches">
 							{#each opts.switches as sw (sw)}
-								<button disabled={sending} onclick={() => send({ switch: sw })}>
-									<strong>{byId.get(sw)?.name ?? sw}</strong>
-									<small>{switchInfo(byId.get(sw))}</small>
-								</button>
+								{@render monButton(sw, () => send({ switch: sw }), hpLine(byId.get(sw)))}
 							{/each}
 						</div>
 					{/if}
-				{:else}
+				{:else if !pb.busy}
 					<p class="muted waiting">The bot is thinking…</p>
 				{/if}
 				{#if error}<p class="error">{error}</p>{/if}
 			</section>{/if}
 		</div>
 
-		<BattleLog lines={log} {me} />
+		<BattleLog lines={pb.played} {me} />
 	</div>
 {/if}
 
+{#snippet monButton(key: string, onclick: () => void, detail: string)}
+	{@render monButtonFor(byId.get(key), key, onclick, detail)}
+{/snippet}
+
+{#snippet monButtonFor(m: OwnMon | undefined, key: string, onclick: () => void, detail: string)}
+	<button class="mon" disabled={sending} {onclick} style:--c={typeColor(m?.types[0])}>
+		{#if m}<Sprite sprite={m.sprite} name={m.name} types={m.types} still scale={0.55} />{/if}
+		<span>
+			<strong>{m?.name ?? key}</strong>
+			<small>{detail}</small>
+			{#if m}<i class="hp" style:--f={m.hp_fraction}></i>{/if}
+		</span>
+	</button>
+{/snippet}
+
 <style>
 	.center { text-align: center; display: grid; gap: 0.75rem; justify-items: center; padding: 2.5rem; }
-	.bar { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+	.spinner { width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+	@keyframes spin { to { transform: rotate(1turn); } }
+	.bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
 	.turn { font-weight: 800; font-size: 1.1rem; }
 	.spacer { flex: 1; }
-	.result { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; border-color: var(--ink); }
-	.result.won { border-color: #3bb26b; background: #f1faf4; }
-	.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1rem; align-items: start; }
-	.field { display: grid; gap: 1rem; }
-	section { display: grid; gap: 0.6rem; }
-	.side-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-	.side-head h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); min-width: 4.5rem; }
-	.hazards { margin: 0; font-size: 0.8rem; color: #8a5a00; }
-	.controls { gap: 0.75rem; }
-	.controls h3 { font-size: 0.95rem; }
-	.head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+	.speed { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+	.speed button { border: 0; border-radius: 0; padding: 0.35rem 0.65rem; font-size: 0.8rem; }
+	.speed button.on { background: var(--ink); color: white; }
+
+	.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; align-items: start; }
+	.main { display: grid; gap: 1rem; }
+	.arena-wrap { position: relative; }
+
+	.result { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.9rem;
+		border-radius: 16px; color: white; text-align: center; background: rgb(14 17 28 / 0.72); backdrop-filter: blur(3px);
+		animation: fade 0.5s ease-out; }
+	.result h2 { font-size: clamp(2rem, 6vw, 3.2rem); font-style: italic; letter-spacing: 0.02em; text-shadow: 0 4px 0 rgb(0 0 0 / 0.35); }
+	.result.won h2 { color: #f6c445; }
+	.result .team { display: flex; gap: 0.4rem; align-items: flex-end; }
+	.result .out { filter: grayscale(1); opacity: 0.45; }
+	@keyframes fade { from { opacity: 0; } }
+
+	.controls { display: grid; gap: 0.7rem; }
+	.controls h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 	.choices { display: grid; gap: 0.5rem; }
 	.moves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.switches, .leads { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-	.choices button { display: grid; gap: 0.25rem; text-align: left; }
-	.choices small { font-size: 0.75rem; display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
-	.move { border-left: 5px solid var(--c); }
-	.move:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 8%, white); }
-	.tera { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
-	.tera input { accent-color: var(--c); }
+
+	.move { display: grid; gap: 0.35rem; text-align: left; padding: 0.7rem 0.9rem; border: 0; color: white;
+		background: linear-gradient(120deg, var(--c), color-mix(in srgb, var(--c) 70%, black));
+		box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 3px 10px color-mix(in srgb, var(--c) 30%, transparent); }
+	.move strong { font-size: 1rem; text-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+	.move small { display: flex; gap: 0.45rem; align-items: center; font-size: 0.75rem; opacity: 0.95; }
+	.move :global(.badge) { background: rgb(0 0 0 / 0.25) !important; }
+	.move .pp { margin-left: auto; font-variant-numeric: tabular-nums; }
+	.move:hover:not(:disabled) { transform: translateY(-2px); box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 8px 18px color-mix(in srgb, var(--c) 45%, transparent); }
+
+	.mon { display: flex; align-items: center; gap: 0.5rem; text-align: left; padding: 0.35rem 0.7rem 0.35rem 0.35rem;
+		border-left: 4px solid var(--c); min-width: 0; overflow: hidden; }
+	.mon > span { display: grid; gap: 0.15rem; min-width: 0; flex: 1; }
+	.mon strong { font-size: 0.9rem; }
+	.mon small { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mon .hp { display: block; height: 4px; border-radius: 99px; background: linear-gradient(90deg, #3bb26b calc(var(--f) * 100%), #e9e6df 0); }
+	.mon :global(img), .mon :global(.badge) { flex: none; }
+
+	.tera { display: flex; align-items: center; gap: 0.5rem; width: fit-content; padding: 0.45rem 0.8rem; border-radius: 99px;
+		font-size: 0.85rem; font-weight: 700; cursor: pointer; border: 2px solid color-mix(in srgb, var(--c) 50%, var(--line)); background: var(--panel); transition: all 0.2s; }
+	.tera input { position: absolute; opacity: 0; pointer-events: none; }
+	.tera .gem { width: 0.9rem; height: 0.9rem; clip-path: polygon(50% 0, 100% 40%, 80% 100%, 20% 100%, 0 40%); background: var(--c); opacity: 0.5; transition: all 0.2s; }
+	.tera.on { background: color-mix(in srgb, var(--c) 15%, white); border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 50%, transparent); }
+	.tera.on .gem { opacity: 1; transform: rotate(180deg) scale(1.2); }
+	.tera:focus-within { outline: 2px solid var(--c); outline-offset: 2px; }
+
 	.waiting { margin: 0; animation: pulse 1.4s ease-in-out infinite; }
 	@keyframes pulse { 50% { opacity: 0.4; } }
 	@media (max-width: 860px) {
 		.layout { grid-template-columns: 1fr; }
+	}
+	@media (max-width: 480px) {
+		.moves { grid-template-columns: 1fr 1fr; }
+		.move { padding: 0.55rem 0.6rem; }
+		.move strong { font-size: 0.88rem; }
 	}
 </style>

@@ -174,3 +174,7 @@ cd web/frontend && npm run types && npm run check
 ```
 
 `web/api/battles/names.json` (item and ability names) comes from `node scripts/export_names.js ~/pokemon-showdown`.
+
+Pokémon sprites are not in this repo. The visitor's browser loads them from Showdown's public sprite server (`play.pokemonshowdown.com/sprites`), the same files Showdown's own client uses. The art belongs to Nintendo / Game Freak. The API sends each Pokémon's sprite file name (`battles/dex.py`). If a sprite can't load, the page draws a badge in the Pokémon's type colours instead.
+
+The battle page replays each turn's log one line at a time (`web/frontend/src/lib/scene.ts` and `playback.svelte.ts`), so attacks, damage, faints and switches animate in order. The speed buttons (1×, 2×, Skip) are saved in the browser.

@@ -81,7 +81,7 @@ class Teams(APIView):
         teams = catalog()
         offset = int_param(request, "offset", 0, 0, len(teams))
         limit = int_param(request, "limit", 50, 1, 200)
-        page = [{k: t[k] for k in ("id", "name", "species")} for t in teams[offset:offset + limit]]
+        page = [{k: t[k] for k in ("id", "name", "species", "sprites")} for t in teams[offset:offset + limit]]
         return Response({"count": len(teams), "offset": offset, "results": page})
 
 
