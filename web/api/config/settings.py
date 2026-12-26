@@ -38,6 +38,7 @@ ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,12
 INSTALLED_APPS = ["rest_framework", "drf_spectacular", "battles"]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.gzip.GZipMiddleware",  # the builder's dex is ~250 KB of JSON before compression
     "whitenoise.middleware.WhiteNoiseMiddleware",  # the page's JS, CSS and icons
     "django.middleware.common.CommonMiddleware",
 ]

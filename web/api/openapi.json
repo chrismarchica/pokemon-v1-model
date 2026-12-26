@@ -212,6 +212,86 @@
                 }
             }
         },
+        "/api/dex": {
+            "get": {
+                "operationId": "dex",
+                "tags": [
+                    "dex"
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Dex"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/dex/{species}": {
+            "get": {
+                "operationId": "dex_species",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "species",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "dex"
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Movepool"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/health": {
             "get": {
                 "operationId": "health_retrieve",
@@ -260,6 +340,46 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/TeamPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/teams/check": {
+            "post": {
+                "operationId": "teams_check_create",
+                "tags": [
+                    "teams"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TeamTextRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TeamOk"
                                 }
                             }
                         },
@@ -415,6 +535,171 @@
                 "type": "string",
                 "description": "* `starting` - starting\n* `your_turn` - your_turn\n* `waiting` - waiting\n* `finished` - finished\n* `error` - error"
             },
+            "Described": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "desc": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "desc",
+                    "name"
+                ]
+            },
+            "Dex": {
+                "type": "object",
+                "properties": {
+                    "format": {
+                        "type": "string"
+                    },
+                    "species": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DexSpecies"
+                        }
+                    },
+                    "abilities": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/Described"
+                        },
+                        "description": "by ability id"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DexItem"
+                        }
+                    },
+                    "natures": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Nature"
+                        }
+                    }
+                },
+                "required": [
+                    "abilities",
+                    "format",
+                    "items",
+                    "natures",
+                    "species"
+                ]
+            },
+            "DexItem": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "desc": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "desc",
+                    "id",
+                    "name"
+                ]
+            },
+            "DexMove": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "power": {
+                        "type": "integer"
+                    },
+                    "accuracy": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "null: never misses"
+                    },
+                    "pp": {
+                        "type": "integer"
+                    },
+                    "desc": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "accuracy",
+                    "category",
+                    "desc",
+                    "id",
+                    "name",
+                    "power",
+                    "pp",
+                    "type"
+                ]
+            },
+            "DexSpecies": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sprite": {
+                        "type": "string"
+                    },
+                    "types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "tier": {
+                        "type": "string"
+                    },
+                    "stats": {
+                        "$ref": "#/components/schemas/Stats"
+                    },
+                    "abilities": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "ability ids, legal ones only"
+                    },
+                    "item": {
+                        "type": "string",
+                        "description": "an item this Pokémon must hold (e.g. Ogerpon's masks)"
+                    },
+                    "tera": {
+                        "type": "string",
+                        "description": "a Tera type this Pokémon must use"
+                    }
+                },
+                "required": [
+                    "abilities",
+                    "id",
+                    "name",
+                    "sprite",
+                    "stats",
+                    "tier",
+                    "types"
+                ]
+            },
             "Error": {
                 "type": "object",
                 "properties": {
@@ -535,6 +820,45 @@
                     "name",
                     "pp",
                     "type"
+                ]
+            },
+            "Movepool": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DexMove"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "moves"
+                ]
+            },
+            "Nature": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "plus": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "minus": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "minus",
+                    "name",
+                    "plus"
                 ]
             },
             "NewBattleRequest": {
@@ -735,6 +1059,48 @@
                     "type"
                 ]
             },
+            "Stats": {
+                "type": "object",
+                "properties": {
+                    "hp": {
+                        "type": "integer"
+                    },
+                    "atk": {
+                        "type": "integer"
+                    },
+                    "def": {
+                        "type": "integer"
+                    },
+                    "spa": {
+                        "type": "integer"
+                    },
+                    "spd": {
+                        "type": "integer"
+                    },
+                    "spe": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "atk",
+                    "def",
+                    "hp",
+                    "spa",
+                    "spd",
+                    "spe"
+                ]
+            },
+            "TeamOk": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "ok"
+                ]
+            },
             "TeamPage": {
                 "type": "object",
                 "properties": {
@@ -786,6 +1152,20 @@
                     "name",
                     "species",
                     "sprites"
+                ]
+            },
+            "TeamTextRequest": {
+                "type": "object",
+                "properties": {
+                    "team": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Showdown export format",
+                        "maxLength": 10000
+                    }
+                },
+                "required": [
+                    "team"
                 ]
             },
             "TheirMon": {

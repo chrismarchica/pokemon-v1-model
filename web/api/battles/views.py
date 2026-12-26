@@ -2,6 +2,9 @@
 
     GET  /api/health
     GET  /api/teams?offset=0&limit=50
+    POST /api/teams/check                {"team": "<export text>"}   is it legal in gen9ou?
+    GET  /api/dex                        team builder: legal Pokémon, abilities, items, natures
+    GET  /api/dex/<species>              team builder: that Pokémon's moves
     POST /api/battles                    {"team_id": 3} or {"team": "<export text>"}
     GET  /api/battles/<id>?since=N       state, plus the battle log from line N
     POST /api/battles/<id>/action        {"decision": 4, "move": "earthquake", "tera": false}
@@ -25,6 +28,7 @@ from rest_framework.views import APIView
 from .arena import Busy, ChoiceError, NotFound, StaleChoice
 from . import serializers as s
 from .services import get_arena
+from . import builder
 from .teams import TeamError, catalog, validate
 
 
@@ -83,6 +87,38 @@ class Teams(APIView):
         limit = int_param(request, "limit", 50, 1, 200)
         page = [{k: t[k] for k in ("id", "name", "species", "sprites")} for t in teams[offset:offset + limit]]
         return Response({"count": len(teams), "offset": offset, "results": page})
+
+
+class TeamCheck(APIView):
+    @extend_schema(request=s.TeamText, responses={200: s.TeamOk, 400: s.Error})
+    @errors_as_responses
+    def post(self, request):
+        body = s.TeamText(data=request.data)
+        body.is_valid(raise_exception=True)
+        validate(body.validated_data["team"])
+        return Response({"ok": True})
+
+
+def cached(response: Response, seconds: int = 3600) -> Response:
+    response["Cache-Control"] = f"public, max-age={seconds}"
+    return response
+
+
+class Dex(APIView):
+    @extend_schema(operation_id="dex", responses={200: s.Dex, 400: s.Error})
+    @errors_as_responses
+    def get(self, request):
+        return cached(Response(builder.dex()))
+
+
+class DexSpecies(APIView):
+    @extend_schema(operation_id="dex_species", responses={200: s.Movepool, 400: s.Error, 404: s.Error})
+    @errors_as_responses
+    def get(self, request, species: str):
+        moves = builder.movepool(species)
+        if moves is None:
+            return Response({"detail": f"{species} isn't offered in the builder"}, status=status.HTTP_404_NOT_FOUND)
+        return cached(Response({"id": species, "moves": moves}))
 
 
 class Battles(APIView):

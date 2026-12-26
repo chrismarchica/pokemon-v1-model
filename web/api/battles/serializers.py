@@ -137,6 +137,70 @@ class TeamPage(serializers.Serializer):
     results = TeamSummary(many=True)
 
 
+class TeamText(serializers.Serializer):
+    team = serializers.CharField(trim_whitespace=True, max_length=10_000, help_text="Showdown export format")
+
+
+class TeamOk(serializers.Serializer):
+    ok = serializers.BooleanField()
+
+
+# built with type() because one field is called "def", a Python keyword
+Stats = type("Stats", (serializers.Serializer,),
+             {k: serializers.IntegerField() for k in ("hp", "atk", "def", "spa", "spd", "spe")})
+
+
+class DexSpecies(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    sprite = serializers.CharField()
+    types = serializers.ListField(child=serializers.CharField())
+    tier = serializers.CharField()
+    stats = Stats()
+    abilities = serializers.ListField(child=serializers.CharField(), help_text="ability ids, legal ones only")
+    item = serializers.CharField(required=False, help_text="an item this Pokémon must hold (e.g. Ogerpon's masks)")
+    tera = serializers.CharField(required=False, help_text="a Tera type this Pokémon must use")
+
+
+class Described(serializers.Serializer):
+    name = serializers.CharField()
+    desc = serializers.CharField()
+
+
+class DexItem(Described):
+    id = serializers.CharField()
+
+
+class Nature(serializers.Serializer):
+    name = serializers.CharField()
+    plus = serializers.CharField(allow_null=True)
+    minus = serializers.CharField(allow_null=True)
+
+
+class Dex(serializers.Serializer):
+    format = serializers.CharField()
+    species = DexSpecies(many=True)
+    abilities = serializers.DictField(child=Described(), help_text="by ability id")
+    items = DexItem(many=True)
+    natures = Nature(many=True)
+
+
+class DexMove(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    type = serializers.CharField()
+    category = serializers.CharField()
+    power = serializers.IntegerField()
+    accuracy = serializers.IntegerField(allow_null=True, help_text="null: never misses")
+    pp = serializers.IntegerField()
+    desc = serializers.CharField()
+
+
+class Movepool(serializers.Serializer):
+    id = serializers.CharField()
+    moves = DexMove(many=True)
+
+
 class Health(serializers.Serializer):
     ok = serializers.BooleanField()
     checkpoint = serializers.CharField()

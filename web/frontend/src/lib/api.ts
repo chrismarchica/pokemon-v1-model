@@ -1,4 +1,4 @@
-import type { BattleState, Choice, TeamPage } from './types.ts';
+import type { BattleState, Choice, Dex, Movepool, TeamPage } from './types.ts';
 
 export class ApiError extends Error {
 	constructor(
@@ -34,6 +34,9 @@ const post = <T>(path: string, data?: unknown) =>
 
 export const api = {
 	teams: (offset = 0, limit = 50) => call<TeamPage>(`teams?offset=${offset}&limit=${limit}`),
+	checkTeam: (team: string) => post<{ ok: boolean }>('teams/check', { team }),
+	dex: () => call<Dex>('dex'),
+	movepool: (species: string) => call<Movepool>(`dex/${species}`),
 	start: (team: { team_id: number } | { team: string }) => post<BattleState>('battles', team),
 	state: (id: string, since = 0) => call<BattleState>(`battles/${id}?since=${since}`),
 	act: (id: string, decision: number, choice: Choice) =>

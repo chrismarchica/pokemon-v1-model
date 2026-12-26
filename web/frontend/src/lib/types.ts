@@ -9,6 +9,10 @@ export type Move = S['Move'];
 export type Options = S['Options'];
 export type TeamSummary = S['TeamSummary'];
 export type TeamPage = S['TeamPage'];
+export type Dex = S['Dex'];
+export type DexSpecies = S['DexSpecies'];
+export type DexMove = S['DexMove'];
+export type Movepool = S['Movepool'];
 export type Choice =
 	| { lead: string }
 	| { move: string; tera?: boolean }

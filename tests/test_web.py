@@ -121,6 +121,90 @@ def test_ready_made_team(stub):
     assert stub.started and "]" in stub.started[0]
 
 
+LEGAL_SET = """Great Tusk @ Booster Energy
+Ability: Protosynthesis
+Tera Type: Steel
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Headlong Rush
+- Ice Spinner
+- Knock Off
+- Rapid Spin
+"""
+OTHER_FIVE = """
+Kingambit @ Leftovers
+Ability: Supreme Overlord
+Tera Type: Dark
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Swords Dance
+- Kowtow Cleave
+- Iron Head
+- Sucker Punch
+
+Gholdengo @ Choice Scarf
+Ability: Good as Gold
+Tera Type: Steel
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Make It Rain
+- Shadow Ball
+- Trick
+- Focus Blast
+
+Dragapult @ Choice Specs
+Ability: Infiltrator
+Tera Type: Ghost
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Draco Meteor
+- Shadow Ball
+- Flamethrower
+- U-turn
+
+Corviknight @ Leftovers
+Ability: Pressure
+Tera Type: Dragon
+EVs: 252 HP / 168 Def / 88 SpD
+Impish Nature
+- Brave Bird
+- Defog
+- Roost
+- U-turn
+
+Clefable @ Leftovers
+Ability: Magic Guard
+Tera Type: Water
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Moonblast
+- Moonlight
+- Calm Mind
+- Flamethrower
+"""
+
+
+def test_team_builder_data():
+    if not (settings.SHOWDOWN_DIR / "dist" / "sim").exists():
+        pytest.skip("no built Showdown checkout (set SHOWDOWN_DIR)")
+    c = APIClient()
+    dex = c.get("/api/dex").json()
+    names = {sp["name"]: sp for sp in dex["species"]}
+    assert "Great Tusk" in names and "Koraidon" not in names           # Ubers aren't offered
+    assert names["Ogerpon-Wellspring"]["item"] == "wellspringmask"
+    assert "protosynthesis" in names["Great Tusk"]["abilities"]
+    assert "moody" not in dex["abilities"]                              # banned in OU
+    assert len(dex["natures"]) == 25 and any(i["id"] == "leftovers" for i in dex["items"])
+    moves = {m["id"]: m for m in c.get("/api/dex/greattusk").json()["moves"]}
+    assert moves["headlongrush"]["type"] == "ground" and "batonpass" not in moves
+    assert c.get("/api/dex/koraidon").status_code == 404
+
+    check = lambda team: c.post("/api/teams/check", {"team": team}, format="json")  # noqa: E731
+    assert check(LEGAL_SET + OTHER_FIVE).json() == {"ok": True}
+    bad = check(LEGAL_SET.replace("Rapid Spin", "Spore") + OTHER_FIVE)
+    assert bad.status_code == 400 and any("Spore" in e for e in bad.json()["errors"])
+
+
 def test_schema_is_up_to_date():
     """web/api/openapi.json (and the page's types built from it) must match the views."""
     import json

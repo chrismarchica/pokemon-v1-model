@@ -68,6 +68,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dex/{species}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dex_species"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -94,6 +126,22 @@ export interface paths {
         get: operations["teams_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["teams_check_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -140,6 +188,50 @@ export interface components {
          * @enum {string}
          */
         BattleStatus: "starting" | "your_turn" | "waiting" | "finished" | "error";
+        Described: {
+            name: string;
+            desc: string;
+        };
+        Dex: {
+            format: string;
+            species: components["schemas"]["DexSpecies"][];
+            /** @description by ability id */
+            abilities: {
+                [key: string]: components["schemas"]["Described"];
+            };
+            items: components["schemas"]["DexItem"][];
+            natures: components["schemas"]["Nature"][];
+        };
+        DexItem: {
+            name: string;
+            desc: string;
+            id: string;
+        };
+        DexMove: {
+            id: string;
+            name: string;
+            type: string;
+            category: string;
+            power: number;
+            /** @description null: never misses */
+            accuracy: number | null;
+            pp: number;
+            desc: string;
+        };
+        DexSpecies: {
+            id: string;
+            name: string;
+            sprite: string;
+            types: string[];
+            tier: string;
+            stats: components["schemas"]["Stats"];
+            /** @description ability ids, legal ones only */
+            abilities: string[];
+            /** @description an item this Pokémon must hold (e.g. Ogerpon's masks) */
+            item?: string;
+            /** @description a Tera type this Pokémon must use */
+            tera?: string;
+        };
         Error: {
             detail: string;
             errors?: string[];
@@ -176,6 +268,15 @@ export interface components {
             accuracy: number;
             pp: number;
             max_pp: number;
+        };
+        Movepool: {
+            id: string;
+            moves: components["schemas"]["DexMove"][];
+        };
+        Nature: {
+            name: string;
+            plus: string | null;
+            minus: string | null;
         };
         /** @description Pick a ready-made team by id, or paste one in Showdown's export format. */
         NewBattleRequest: {
@@ -240,6 +341,17 @@ export interface components {
             type: string | null;
             category: string | null;
         };
+        Stats: {
+            hp: number;
+            atk: number;
+            def: number;
+            spa: number;
+            spd: number;
+            spe: number;
+        };
+        TeamOk: {
+            ok: boolean;
+        };
         TeamPage: {
             count: number;
             offset: number;
@@ -252,6 +364,10 @@ export interface components {
             species: string[];
             /** @description Showdown sprite file names */
             sprites: string[];
+        };
+        TeamTextRequest: {
+            /** @description Showdown export format */
+            team: string;
         };
         /** @description An opposing Pokémon: only what has been revealed. */
         TheirMon: {
@@ -436,6 +552,70 @@ export interface operations {
             };
         };
     };
+    dex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dex"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dex_species: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                species: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Movepool"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     health_retrieve: {
         parameters: {
             query?: never;
@@ -473,6 +653,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    teams_check_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamTextRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamOk"];
                 };
             };
             400: {

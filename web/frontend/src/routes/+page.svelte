@@ -5,14 +5,14 @@
 	import { ApiError, api, current } from '#lib/api.ts';
 	import type { TeamSummary } from '#lib/types.ts';
 	import Sprite from '#lib/components/Sprite.svelte';
+	import { exportTeam, saved, type MonSet } from '#lib/builder.ts';
 
 	const PAGE = 48;
 	let teams = $state<TeamSummary[]>([]);
 	let total = $state(0);
 	let loading = $state(false);
 	let filter = $state('');
-	let tab = $state<'ready' | 'paste'>('ready');
-	let pasted = $state('');
+	let mine = $state<MonSet[]>([]); // the team saved in the builder, if any
 	let starting = $state(false);
 	let error = $state('');
 	let problems = $state<string[]>([]);
@@ -77,6 +77,7 @@
 
 	// onMount, not $effect: more() reads `teams`, and an effect would rerun every time it grows
 	onMount(() => {
+		mine = saved.load().filter((m): m is MonSet => m !== null);
 		more();
 		checkResume();
 	});
@@ -116,8 +117,9 @@
 {/if}
 
 <div class="tabs">
-	<button class={{ on: tab === 'ready' }} onclick={() => (tab = 'ready')}>Ready-made teams</button>
-	<button class={{ on: tab === 'paste' }} onclick={() => (tab = 'paste')}>Paste your own</button>
+	<h2>Ready-made teams</h2>
+	<span class="spacer"></span>
+	<a class="build" href={resolve('/build')}>{mine.length ? 'Edit your team' : 'Build your own team'} →</a>
 </div>
 
 {#if error}
@@ -127,34 +129,39 @@
 	</div>
 {/if}
 
-{#if tab === 'ready'}
-	<input class="filter" placeholder="Filter by Pokémon, e.g. Kingambit" bind:value={filter} />
-	<div class="grid">
-		{#each shown as t (t.id)}
-			<button class="team" disabled={starting} onclick={() => start({ team_id: t.id })}>
-				<span class="name">{label(t.name)}</span>
-				<span class="sprites">
-					{#each t.sprites as sprite, i (i)}
-						<Sprite {sprite} name={t.species[i]} still lazy scale={0.29} />
-					{/each}
-				</span>
-				<span class="species">{t.species.join(' · ')}</span>
-			</button>
-		{/each}
+{#if mine.length}
+	<div class="yours panel">
+		<div>
+			<strong>Your team</strong>
+			<span class="sprites">
+				{#each mine as m, i (i)}<Sprite sprite={m.sprite} name={m.name} still scale={0.4} />{/each}
+			</span>
+		</div>
+		<span class="spacer"></span>
+		<a href={resolve('/build')}>Edit</a>
+		<button class="primary" disabled={starting || mine.length < 6} title={mine.length < 6 ? 'A team needs six Pokémon' : ''}
+			onclick={() => start({ team: exportTeam(mine) })}>Battle with it</button>
 	</div>
-	{#if teams.length < total}
-		<button class="more" disabled={loading} onclick={more}>
-			{loading ? 'Loading…' : `Show more (${teams.length} of ${total})`}
+{/if}
+
+<input class="filter" placeholder="Filter by Pokémon, e.g. Kingambit" bind:value={filter} />
+<div class="grid">
+	{#each shown as t (t.id)}
+		<button class="team" disabled={starting} onclick={() => start({ team_id: t.id })}>
+			<span class="name">{label(t.name)}</span>
+			<span class="sprites">
+				{#each t.sprites as sprite, i (i)}
+					<Sprite {sprite} name={t.species[i]} still lazy scale={0.29} />
+				{/each}
+			</span>
+			<span class="species">{t.species.join(' · ')}</span>
 		</button>
-	{/if}
-{:else}
-	<div class="paste panel">
-		<p class="muted">Paste a team in Showdown's export format (Teambuilder → Import/Export).</p>
-		<textarea rows="18" bind:value={pasted} placeholder={'Great Tusk @ Booster Energy\nAbility: Protosynthesis\nTera Type: Steel\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Headlong Rush\n- Ice Spinner\n- Knock Off\n- Rapid Spin\n\n…'}></textarea>
-		<button class="primary" disabled={starting || !pasted.trim()} onclick={() => start({ team: pasted })}>
-			{starting ? 'Checking team…' : 'Battle with this team'}
-		</button>
-	</div>
+	{/each}
+</div>
+{#if teams.length < total}
+	<button class="more" disabled={loading} onclick={more}>
+		{loading ? 'Loading…' : `Show more (${teams.length} of ${total})`}
+	</button>
 {/if}
 
 {#if starting}<p class="muted">Starting the battle…</p>{/if}
@@ -188,8 +195,15 @@
 	@media (prefers-reduced-motion: reduce) { .cloud, .parade span { animation: none; } }
 	.resume { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; border-color: var(--accent); }
 	.resume span { flex: 1; font-weight: 600; }
-	.tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-	.tabs button.on { background: var(--ink); color: white; border-color: var(--ink); }
+	.tabs { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; }
+	.tabs h2 { font-size: 1.15rem; }
+	.spacer { flex: 1; }
+	.build { font-weight: 700; color: white; background: var(--accent); padding: 0.5rem 0.95rem; border-radius: 8px; text-decoration: none; }
+	.build:hover { filter: brightness(1.08); }
+	.yours { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; border-color: var(--accent); }
+	.yours > div { display: grid; gap: 0.25rem; }
+	.yours .sprites { justify-content: flex-start; gap: 0.25rem; }
+	.yours a { color: var(--ink); font-weight: 600; }
 	.filter { width: 100%; max-width: 24rem; padding: 0.55rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; margin-bottom: 1rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.75rem; }
 	.team { display: grid; gap: 0.35rem; text-align: left; padding: 0.85rem 1rem; border-radius: var(--radius); }
@@ -201,9 +215,6 @@
 	.team:hover:not(:disabled) .sprites :global(img:nth-child(2n)) { animation-delay: 0.06s; }
 	@keyframes hop { 0%, 100% { transform: none; } 40% { transform: translateY(-5px); } 55% { transform: none; } }
 	.more { margin: 1.25rem auto 0; display: block; }
-	.paste { display: grid; gap: 0.75rem; }
-	.paste p { margin: 0; }
-	.paste button { justify-self: start; }
 	.error { margin-bottom: 1rem; border-color: #f0c2bd; }
 	.error ul { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
 </style>

@@ -25,6 +25,7 @@ web/api/                 Django REST API: play the bot in a browser (step 4)
 web/frontend/            SvelteKit page for it, served by Django
 scripts/validate_teams.js  bulk team validation with the local Showdown server
 scripts/export_names.js    item and ability display names for the website
+scripts/export_builder.js  legal Pokémon, moves, items and natures for the team builder
 ```
 
 ## GPU box setup (Ubuntu + RTX 2060)
@@ -174,6 +175,8 @@ cd web/frontend && npm run types && npm run check
 ```
 
 `web/api/battles/names.json` (item and ability names) comes from `node scripts/export_names.js ~/pokemon-showdown`.
+
+The team builder (`/build`) gets its data from `GET /api/dex` and `GET /api/dex/<species>`. Django generates that data once per process by running `scripts/export_builder.js` against `SHOWDOWN_DIR`, the same checkout that checks pasted teams. It only offers Pokémon, abilities, items and moves that gen9ou allows. Movepools include moves from past generations, so a few combinations can still fail, and `POST /api/teams/check` reports those with Showdown's own message. The team you build is saved in your browser.
 
 Pokémon sprites are not in this repo. The visitor's browser loads them from Showdown's public sprite server (`play.pokemonshowdown.com/sprites`), the same files Showdown's own client uses. The art belongs to Nintendo / Game Freak. The API sends each Pokémon's sprite file name (`battles/dex.py`). If a sprite can't load, the page draws a badge in the Pokémon's type colours instead.
 
