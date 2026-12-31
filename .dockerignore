@@ -1,0 +1,19 @@
+# Left out of the image build. .gcloudignore includes this file, so it also sets what
+# `gcloud run deploy --source` uploads.
+.git
+.venv
+.claude
+.pytest_cache
+**/__pycache__
+**/.env
+data/raw
+data/processed
+data/teams/raw
+data/teams/train.jsonl
+checkpoints/winpred
+checkpoints/policy
+checkpoints/rl/league
+checkpoints/rl/last.pt
+web/frontend/node_modules
+web/frontend/build
+web/frontend/.svelte-kit

@@ -221,9 +221,16 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# pokeml: downloaded data, built shards, team pools and model checkpoints
-/data/
-/checkpoints/
+# pokeml: downloaded data, built shards and team pools, except the teams the website uses
+/data/*
+!/data/teams/
+/data/teams/*
+!/data/teams/test.jsonl
+
+# model checkpoints are tracked (the website's image is built from GitHub); training state isn't
+/checkpoints/**/last.pt
+/checkpoints/**/current.pt
+/checkpoints/**/league/
 !/tests/data/*.log
 
 # the frontend's source folder, not a Python build folder (see lib/ above)
