@@ -47,7 +47,7 @@ You don't need the CUDA toolkit; the torch wheel ships its own CUDA runtime. Onl
 
 ## Data
 
-`data/` is gitignored. Either copy the already-built shards over (fastest):
+`data/` is gitignored, except `data/teams/test.jsonl`. Either copy the already-built shards over (fastest):
 
 ```bash
 rsync -avP data/processed/ gamingpc:~/pokemon/data/processed/   # ~1.8 GB, shards 0-1
@@ -181,3 +181,22 @@ The team builder (`/build`) gets its data from `GET /api/dex` and `GET /api/dex/
 Pokémon sprites are not in this repo. The visitor's browser loads them from Showdown's public sprite server (`play.pokemonshowdown.com/sprites`), the same files Showdown's own client uses. The art belongs to Nintendo / Game Freak. The API sends each Pokémon's sprite file name (`battles/dex.py`). If a sprite can't load, the page draws a badge in the Pokémon's type colours instead.
 
 The battle page replays each turn's log one line at a time (`web/frontend/src/lib/scene.ts` and `playback.svelte.ts`), so attacks, damage, faints and switches animate in order. The speed buttons (1×, 2×, Skip) are saved in the browser.
+
+### Deploy to Cloud Run
+
+The `Dockerfile` puts Showdown (private, on localhost) and Django in one container, and `start.sh` runs both. The
+image includes `checkpoints/rl` and `data/teams/test.jsonl`, which are both tracked in git, so Cloud Run can build
+straight from GitHub (in the console: "Continuously deploy from a repository", with the settings in `deploy.sh`).
+To deploy from a terminal instead, with the `gcloud` CLI and a project with billing enabled:
+
+```bash
+mkdir -p checkpoints/rl
+scp -O '192.168.1.15:~/pokemon-v1-model/checkpoints/rl/{model.pt,config.json,vocab.json}' checkpoints/rl/   # new weights from the GPU box
+gcloud auth login
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project MY_PROJECT
+PROJECT=MY_PROJECT ./deploy.sh
+```
+
+It must stay at one instance and one worker, because battles live in memory. A deploy or restart ends any games in
+progress. It scales to zero when nobody is visiting, so the first visit after a quiet spell is slow. For a custom
+domain, set `ALLOWED_HOSTS=.run.app,example.com`.

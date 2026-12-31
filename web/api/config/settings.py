@@ -54,6 +54,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "NUM_PROXIES": 1,  # Cloud Run appends the real client IP to X-Forwarded-For; the rest can be faked
     "DEFAULT_THROTTLE_RATES": {"new_battle": os.environ.get("NEW_BATTLE_RATE", "30/hour")},
 }
 
